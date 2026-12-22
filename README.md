@@ -19,6 +19,7 @@ The shipped files are `index.html`, `style.css`, `game.js` and `fonts/`. Everyth
 
 The first visit starts with a 37-second anime opening, rendered live by the game engine and cut to its own theme song. The song is synthesised in the browser like every other sound, so there are no video or audio files.
 
+- It is staged like a TV anime opening: characters animate at 12 drawings a second while the camera runs at full rate, with eye cut-ins, auras and lettered sound effects.
 - Skip it with the Skip button, Esc, Space or Enter.
 - It plays once. After that the game goes straight to the title; **Opening** on the title screen plays it again.
 - With "reduce motion" on, it does not play by itself, and a replay has no flashes or camera shake.
