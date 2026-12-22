@@ -16,7 +16,6 @@ const END = at(25), INK = '#1d1233', FACE = '"OpKanji","Hiragino Sans","Noto San
 const WHO = {
   hana: { first: 'Hana', last: 'Kazemori', tag: 'Light feet, loud heart', kanji: '風', jp: '風森', mode: 0, bg: ['#ff4f8b', '#ff7fb2', '#ffe14f'], pose: 'shoulder', mood: 'calm' },
   daichi: { first: 'Daichi', last: 'Homura', tag: 'Big swing, good manners', kanji: '焔', jp: '焔大地', mode: 1, bg: ['#ff8a1e', '#ffc83d', '#e23b35'], pose: 'fist', mood: 'focus' },
-  ren: { first: 'Ren', last: 'Aokaze', tag: 'The rival. Here to beat par.', kanji: '嵐', jp: '青嵐', mode: 2, bg: ['#1794d8', '#22b8ee', '#ffffff'], pose: 'callout', mood: 'angry' },
   spirit: { first: 'Shibahime', last: 'The Course itself', tag: 'You are standing on her', kanji: '魂', jp: '芝姫', mode: 3, bg: ['#12331f', '#1f7a4a', '#7be08a'] },
 };
 
@@ -119,9 +118,11 @@ export class Opening {
   // One or two drawings of pure ink and colour on the moment of contact.
   impact(c, d = 0.11) { if (this.calm) return; this.card('hana', { mode: 4, bg: [c, c, c], kanji: false }); for (const u of this.skins) u.value = 1; this.cue(this.t - this.T0 + d, () => this.uncard()); }
   name(who, right, d) { const w = WHO[who]; this.put(`<div class="op-name ${right ? 'r' : ''} ${who}" style="--c:${w.bg[0]};--d:${d}s"><small>${w.tag}</small><b class="bang">${w.first}</b><b class="bang s">${w.last}</b><i>${w.jp}</i></div>`, d); }
+  // One of the Course's powers, called out like a special move.
+  callMove(t, right, d = BEAT * 2) { this.put(`<div class="op-name mv ${right ? 'r' : ''}" style="--d:${d}s"><small>The Course plays</small><b class="bang">${t}!</b></div>`, d); }
   // Low-angle hero framing on the tee, golfer to one side and the name on the other.
   portrait3d(who, right, o = {}) {
-    const w = WHO[who], y = this.H(0, 0), s = right ? 1 : -1, T = this.tall; this.card(who, { right: !right, kx: 0.16 }); const g = this.stand(who, 0, 0, o.yaw ?? -s * 0.3, { react: w.pose, mood: w.mood }); this.name(who, !right, BAR); this.beat = 1.6; const k = g.size;
+    const w = WHO[who], y = this.H(0, 0), s = right ? 1 : -1, T = this.tall; this.card(who, { right: !right, kx: 0.16 }); const g = this.stand(who, 0, 0, o.yaw ?? -s * 0.3, { react: w.pose, mood: w.mood }); this.name(who, !right, o.d || BAR); this.beat = 1.6; const k = g.size;
     return (u, t) => { const z = easeOut(clamp(t / 0.28)), d = lerp(9, 3.7, z) - t * 0.28, side = T ? 0 : -s * d * 0.27; this.look([side * 0.55 + s * 0.5 * (1 - z), y + lerp(0.2, 0.62, z), d * (T ? 1.15 : 1)], [side, y + (T ? 0.72 : 1.03) * k, 0], 40, s * (0.07 - t * 0.03)); };
   }
 
@@ -179,22 +180,41 @@ const SHOTS = [
     this.put(logo(), BAR); this.flash('#fff', 1); this.shake(0.8); audio.play('hit'); G.trail.mat.uniforms.uW.value = 12; G.lineGoal = 0.45; const P = (s) => V(lerp(0, 9, s), this.H(0, -100) + 9 + 70 * s * (1.35 - s), -70 - 170 * s), q = (this.ball = { fly: 1 });
     return (u) => { const s = u * 0.9, a = P(s), k = P(s + 0.12); Object.assign(q, { x: a.x, y: a.y, z: a.z }); this.look([a.x - 1.5, a.y - 1.6, a.z + 11], [k.x, k.y + 3, k.z - 6], 60, lerp(-0.22, 0.12, u)); };
   }],
-  // ---- 6-13: the cast ----
-  [6, 0, 'sakura', function () { this.flash('#ff4f8b', 1); audio.play('whoosh'); return this.portrait3d('hana', true); }],
-  [7, 0, 'sakura', function (G) {
-    const g = this.address('hana', 0, 0, { mood: 'focus' }), y = this.H(0, 0), hit = BEAT * 1.5; this.wind = { x: 8, z: -8 }; this.cue(hit, () => { this.strike(0, 0, '#ff7fb2', 1.4); g.setMood('happy'); G.P.petals(0.2, y, 0, 80, ['#ffc4dc', '#ff9cc6', '#fff'], 0.75); this.ball = null; });
-    return (u, t) => { this.swing(g, t, hit, 0.4); const a = lerp(-0.5, 1.9, easeInOut(u)), R = this.tall ? 3.8 : 3.3; this.look([-0.6 + Math.sin(a) * R, y + lerp(0.35, 1.5, u), Math.cos(a) * R], [-0.6, y + 1.05, 0], 46, lerp(-0.12, 0.1, u)); };
+  // ---- 6-7: the players, and the one they play against ----
+  [6, 0, 'sakura', function () { this.flash('#ff4f8b', 1); audio.play('whoosh'); return this.portrait3d('hana', true, { d: BEAT * 2 }); }],
+  [6, 2, 'sakura', function () { audio.play('whoosh'); return this.portrait3d('daichi', false, { d: BEAT * 2 }); }],
+  [7, 0, 'sakura', function (G) { // two small golfers, one hole that looks back
+    const y = this.H(0, 0), T = this.tall, w = T ? 0.7 : 1.2; this.stand('hana', -w, 0, Math.PI - 0.15, { react: 'stand' }); this.stand('daichi', w, 0.1, Math.PI + 0.15, { react: 'stand' }); const show = giant(this, 0, -400, 330, 'sakura', '#2a6a4a', 0.1); this.wind = { x: 10, z: 8 }; audio.play('grow'); this.shake(0.4); this.cue(0.1, () => this.cap('This is who you are up against.', 1.3));
+    return (u, t) => { this.look([0, y + 0.7, lerp(4.2, 7.4, easeOut(u))], [0, y + lerp(1.3, 2.4, u), -4], 50, lerp(0.05, -0.03, u)); show(smooth(0, 0.35, u) * 0.96, lerp(-150, 0, easeOut(clamp(t / 0.9)))); };
   }],
-  [8, 0, 'sakura', function () { this.flash('#ffc83d', 1); audio.play('whoosh'); return this.portrait3d('daichi', false); }],
-  [9, 0, 'sakura', function (G) { // the ground answers
-    const x = 4, z = -150, g = this.address('daichi', x, z, { mood: 'angry' }), y = this.H(x, z), hit = BEAT * 1.5; this.cue(hit, () => { this.strike(x, z, '#ff8a1e', 2.2); this.shockwave(x, z, 9, '#ffc83d'); this.shake(1); audio.play('bloom'); G.P.burst(70, (i) => { const a = i * 2.4, R = 1.2 + (i % 7) * 0.35, up = 4 + Math.random() * 6; return { x: x + Math.cos(a) * R, y, z: z + Math.sin(a) * R, vx: Math.cos(a) * 2.6, vz: Math.sin(a) * 2.6, vy: up, g: -13, size: 0.05 + Math.random() * 0.1, color: ['#8fdc5e', '#42a258', '#6b4a38', '#4a3028', '#ffc83d'][i % 5], life: 1.1, shape: i % 3 ? 'shard' : 'dot', spin: 9 }; }); this.ball = null; g.setMood('happy'); });
-    return (u, t) => { this.swing(g, t, hit, 0.42); const k = smooth(hit - 0.05, hit + 0.45, t); this.look([x + lerp(1.7, 2.5, k), y + lerp(0.28, 0.75, k), z - lerp(1.9, 3.3, k)], [x - 0.7, y + lerp(1.15, 1, k), z], 46, lerp(0.14, -0.05, u)); };
+  // ---- 8-9: Sakura Fairway. You swing, she answers. ----
+  [8, 0, 'sakura', function (G) {
+    const g = this.address('hana', 0, 0, { mood: 'focus' }), y = this.H(0, 0), hit = BEAT; g.pose.swing = -0.6; this.cue(hit, () => { this.impact('#ff4f8b', 0.08); this.strike(0, 0, '#ff7fb2', 1.6); g.setMood('happy'); this.ball = null; });
+    return (u, t) => { this.swing(g, t, hit, 0.3); this.look([lerp(1.6, 1.9, u), y + 0.4, lerp(-2.2, -2.6, u)], [-0.6, y + 1.05, 0], 48, lerp(0.14, 0.02, u)); };
   }],
-  [10, 0, 'cliff', function () { this.flash('#22b8ee', 1); audio.play('whoosh'); return this.portrait3d('ren', true); }],
-  [11, 0, 'cliff', function () { // alone with the storm
-    const y = this.H(0, 0); this.stand('ren', 0, 0, Math.PI * 0.8, { react: 'shoulder', mood: 'calm' }); this.rain = 1; this.wind = { x: 15, z: 5 }; this.cue(BEAT * 0.5, () => this.lightning(26, -190)); this.cue(BEAT * 2.5, () => { this.lightning(-34, -120); this.shake(0.4); });
-    return (u) => { const a = lerp(0.55, -0.35, u); this.look([Math.sin(a) * 3.2, y + lerp(0.55, 1.5, u), Math.cos(a) * 3.2], [lerp(0.7, -0.5, u), y + 1.35, -2], 50, lerp(0.08, -0.04, u)); };
+  [8, 2, 'sakura', function (G) { // a perfect line, until the wind changes its mind
+    const q = (this.ball = { fly: 1, r: 0.3 }), turn = 0.4, P = (s) => { const k = Math.max(0, s - turn); return V(-6 + k * k * 95, this.H(-6, -150) + 20 + 16 * s - 12 * s * s, -90 - 105 * s); }; this.callMove('Gale Shift', true); this.wind = { x: 4, z: 0 }; G.lineGoal = 0.45; G.trail.mat.uniforms.uCol2.value.set('#ff4f8b'); G.trail.mat.uniforms.uW.value = 13;
+    this.cue(0.27, () => { audio.play('gale'); this.wind = { x: 26, z: 0 }; this.shake(0.7); const a = P(0.5); G.P.burst(150, () => ({ x: a.x - 14 + Math.random() * 14, y: a.y - 5 + Math.random() * 11, z: a.z - 22 + Math.random() * 24, vx: 30 + Math.random() * 16, vy: Math.random() * 4 - 2, g: 0, drag: 0.1, size: 0.12 + Math.random() * 0.16, life: 0.9, shape: 'petal', color: ['#fff', '#ffc4dc', '#ff9cc6', '#c9f29a'][(Math.random() * 4) | 0], spin: 9 })); });
+    return (u) => { const a = P(u); Object.assign(q, { x: a.x, y: a.y, z: a.z }); this.look([-6 + (a.x + 6) * 0.6, a.y + 2.6, a.z + 10], [-6 + (a.x + 6) * 0.9, a.y - 2.6, a.z - 14], 60, lerp(0, -0.3, smooth(0.35, 0.8, u))); };
   }],
+  [9, 0, 'sakura', function (G) { // she opens right under it
+    const x = 9, z = -236, y = this.H(x, z), land = BEAT * 1.6, q = (this.ball = { fly: 1, r: 0.2 }); G.trail.mat.uniforms.uW.value = 13; this.cue(0.02, () => { this.bloom(x, z); this.shake(0.7); }); this.cue(0.12, () => this.callMove('Bunker Bloom', false, BAR - 0.12)); this.cue(land, () => { G.P.sand(x, this.H(x, z), z, 3.2); G.P.dust(x, this.H(x, z), z, 2); audio.play('sand'); this.shake(0.6); q.fly = 0; });
+    return (u, t, dt) => { G.W.update(dt * 1.6); const k = clamp(t / land), e = 1 - k; Object.assign(q, { x: x - e * 7, y: this.H(x, z) + e * 15, z: z + e * 5 }); this.look([x + 1.9, y + lerp(1.2, 2.6, u), z + lerp(11.5, 9.4, u)], [x - e * 2.5, y + lerp(2.6, -0.7, k), z], 56, lerp(-0.08, 0.1, u)); };
+  }],
+  // ---- 10-11: Cliffside Tempest ----
+  [10, 0, 'cliff', function (G) {
+    const g = this.address('daichi', 0, 0, { mood: 'angry', club: 'iron' }), y = this.H(0, 0), hit = BEAT; g.pose.swing = -0.6; this.rain = 0.6; this.wind = { x: 12, z: 6 }; this.flash('#22b8ee', 1); G.lineGoal = 0.4; this.cue(hit, () => { this.impact('#ff8a1e', 0.08); this.strike(0, 0, '#ff8a1e', 2); this.shockwave(0, 0, 8, '#ffc83d'); audio.play('bloom'); this.ball = null; });
+    return (u, t) => { this.swing(g, t, hit, 0.3); this.look([lerp(1.6, 2, u), y + 0.4, lerp(-2.3, -2.8, u)], [-0.65, y + 1.1, 0], 50, lerp(-0.16, -0.04, u)); };
+  }],
+  [10, 2, 'cliff', function (G) { // over the hungry sea
+    this.rain = 1; this.wind = { x: 12, z: 6 }; const q = (this.ball = { fly: 1 }), P = (s) => V(lerp(0, 9, s), 24 + 58 * s * (1 - s) - s * 9, -18 - 132 * s); G.trail.mat.uniforms.uCol2.value.set('#5ff4ff'); G.trail.mat.uniforms.uW.value = 13; G.lineGoal = 0.5; this.cue(0.12, () => this.lightning(38, -170)); this.callMove('Tempest', true); this.cue(0.42, () => { this.lightning(-30, -150); this.shake(0.5); });
+    return (u) => { const s = lerp(0.08, 0.72, u), a = P(s); Object.assign(q, { x: a.x, y: a.y, z: a.z }); this.look([a.x - 5, a.y + 1.5, a.z + 9], [a.x + 1.5, a.y - 2, a.z - 12], 62, lerp(0.35, -0.2, u)); };
+  }],
+  [11, 0, 'cliff', function (G) { // dead on the flag. So she tips the green.
+    const p = G.W.T.pin, y = this.H(p.x, p.z), q = (this.ball = { r: 0.13 }), turn = BEAT * 1.5; this.rain = 0.5; G.W.tilt = { x: 0, z: 0 }; this.cue(turn - 0.25, () => { G.W.warp(-1, 0.15, 0.3, 9); audio.play('warp'); this.shake(0.8); this.callMove('Green Warp', false, BAR - turn + 0.25); for (let i = 0; i < 3; i++) G.P.add({ x: p.x, y: y + 0.4, z: p.z, g: 0, size: 0.5 + i, grow: 7, life: 0.8 + i * 0.2, shape: 'ring', color: '#9bffb8', fade: 1 }); });
+    return (u, t, dt) => { G.W.update(dt * 1.5); const k = t < turn ? lerp(5, 0.45, easeOut(t / turn)) : 0.45 + ((t - turn) / 0.94) ** 2 * 6, x = p.x - k, z = p.z + 0.2 + (t < turn ? 0 : (k - 0.45) * -0.15); Object.assign(q, { x, y: this.H(x, z), z }); this.look([p.x - 1.2, y + lerp(1.5, 2.3, u), p.z + (this.tall ? 9 : 6.6)], [p.x - 1.5, y + 1.05, p.z], 50, lerp(0.02, -0.12, smooth(0.3, 0.9, u))); };
+  }],
+  // ---- 12-13: Neon Shrine. She stands up. ----
   [12, 0, 'neon', function (G) { // she stands up behind the shrine
     const T = G.W.T, X = (d) => T.fairCurve.reduce((b, q) => (Math.abs(q[1] - d) < Math.abs(b[1] - d) ? q : b))[0]; let cx = X(150); const show = giant(this, 6, -430, 210, 'neon', '#ff4fd8', 0.1); audio.play('bloom'); G.lineGoal = 0.35; this.beat = 2;
     return (u, t, dt) => { const d = lerp(150, 262, u * u * 0.35 + u * 0.65); cx += (X(d + 14) - cx) * Math.min(1, dt * 5); const y = this.H(cx, -d) + 3.4; this.look([cx, y, -d], [lerp(cx, 6, 0.6), y + lerp(9, 26, u), -d - 80], 68, Math.sin(u * 6) * 0.05); show(smooth(0, 0.35, u) * 0.96, lerp(-120, 0, easeOut(u))); };
@@ -203,52 +223,53 @@ const SHOTS = [
     const F = ['sakura', 'storm', 'neon'], B = [['#12331f', '#1f7a4a', '#7be08a'], ['#1b2140', '#3f5fa8', '#ffd34d'], ['#1d0a4a', '#7a1fc0', '#ff4fd8']]; const box = this.put('<div class="op-big"></div>', BAR); this.name('spirit', false, BAR);
     F.forEach((f, i) => this.cue(i * BEAT * 1.25, () => { this.card('spirit', { bg: B[i], right: true, kx: 0.8 }); box.innerHTML = `<div>${portrait('spirit', 'power', f)}</div>`; if (i) this.shake(0.4); audio.play(['grow', 'thunder', 'spirit'][i]); })); this.beat = 0;
   }],
-  // ---- 14-17: battle ----
-  [14, 0, 'sakura', function (G) { // gale
-    const x = 6, z = -190, y = this.H(x, z); this.stand('hana', x - 0.7, z, 1.2, { react: 'shiver', mood: 'shock' }); this.stand('daichi', x + 0.7, z + 0.3, 1.35, { react: 'fist', mood: 'angry' }); this.wind = { x: -24, z: 3 }; audio.play('gale'); this.flash('#fff', 1); G.lineGoal = 0.25;
-    G.P.burst(130, () => ({ x: x + 6 + Math.random() * 16, y: y + Math.random() * 4.5, z: z + Math.random() * 8 - 4, vx: -26 - Math.random() * 14, vy: Math.random() * 3 - 1.5, g: 0, drag: 0.1, size: 0.09 + Math.random() * 0.1, life: 1.1, shape: 'petal', color: ['#fff', '#ffc4dc', '#ff9cc6', '#c9f29a'][(Math.random() * 4) | 0], spin: 9 }));
-    return (u) => this.look([x + lerp(2.6, 1.6, u), y + 0.6, z + (this.tall ? 6 : 4.2)], [x + 0.1, y + 1.15, z], 44, lerp(-0.1, -0.2, u));
-  }],
-  [14, 2, 'sakura', function (G) { // the ground opens
-    const x = 9, z = -236, y = this.H(x, z); this.spot(x + 1.2, y, z + 8.2); this.ball.r = 0.1; this.cue(0.05, () => { this.bloom(x, z); this.shake(0.9); }); this.cue(0.3, () => G.P.sand(x - 3, y, z + 2, 2.6));
-    return (u, t, dt) => { G.W.update(dt * 1.6); this.look([x + 1.9, y + lerp(0.6, 2, u), z + lerp(9.8, 11, u)], [x, y + lerp(0.5, -1, u), z], 58, lerp(0.05, 0.14, u)); };
-  }],
-  [15, 0, 'cliff', function () { // three stares
-    this.card('ren', { mode: 4, bg: ['#fff8ef', '#fff', '#fff'], kanji: false }); this.beat = 0; ['hana', 'daichi', 'ren'].forEach((w, i) => this.cue(i * BEAT * 0.5, () => { this.put(`<div class="op-tri t${i}">${face(w, 'angry')}</div>`, BEAT * 2); audio.play('whoosh'); }));
-  }],
-  [15, 2, 'neon', function (G) { // the forest closes in
-    const x = -14, z = -206, y = this.H(x, z); this.stand('hana', x, z, 0.3, { react: 'shiver', mood: 'shock' }); for (const [a, b] of [[-7, -3], [7, -4], [0, -9]]) G.W.overgrow(x + a, z + b, 5, { x, z }); audio.play('grow'); G.P.petals(x, y + 2, z - 4, 70, ['#ff8bea', '#5ff4ff', '#fff'], 1.4);
-    return (u, t, dt) => { G.W.update(dt * 1.4); this.look([x + lerp(1.6, -0.6, u), y + 0.5, z + lerp(4.2, 6.6, u)], [x, y + lerp(1.3, 2.6, u), z], 58, lerp(-0.12, 0.06, u)); };
-  }],
-  [16, 0, 'cliff', function (G) { // over the hungry sea
-    this.rain = 1; this.wind = { x: 12, z: 6 }; const q = (this.ball = { fly: 1 }), P = (s) => V(lerp(0, 9, s), 24 + 58 * s * (1 - s) - s * 9, -18 - 132 * s); G.trail.mat.uniforms.uCol2.value.set('#5ff4ff'); G.trail.mat.uniforms.uW.value = 13; G.lineGoal = 0.5; this.cue(0.12, () => this.lightning(38, -170)); audio.play('whoosh');
-    return (u) => { const s = lerp(0.08, 0.72, u), a = P(s); Object.assign(q, { x: a.x, y: a.y, z: a.z }); this.look([a.x - 5, a.y + 1.5, a.z + 9], [a.x + 1.5, a.y - 2, a.z - 12], 62, lerp(0.35, -0.2, u)); };
-  }],
-  [16, 2, 'cliff', function (G) { // the rival answers
-    const g = this.address('ren', 0, 0, { mood: 'angry', club: 'iron' }), y = this.H(0, 0), hit = 0.2; g.pose.swing = -1; this.rain = 1; this.wind = { x: 12, z: 6 }; G.lineGoal = 0.5; this.cue(hit, () => { this.impact('#22b8ee', 0.09); this.strike(0, 0, '#22b8ee', 1.8); this.ball = null; });
-    return (u, t) => { this.swing(g, t, hit, 0.3); this.look([1.5 - u * 0.3, y + 0.35, -2.1 + u * 0.3], [-0.6, y + 1.05, 0], 50, lerp(-0.18, -0.06, u)); };
-  }],
-  [17, 0, 'neon', function (G) { // threading the gates, camera running backwards
-    const T = G.W.T, X = (d) => { const i = T.fairCurve.findIndex((p) => p[1] > d), a = T.fairCurve[Math.max(0, i - 1)], b = T.fairCurve[Math.max(0, i)]; return lerp(a[0], b[0], clamp((d - a[1]) / (b[1] - a[1] || 1))); }, q = (this.ball = { fly: 1, r: 0.15 }); G.trail.mat.uniforms.uCol2.value.set('#ff4fd8'); G.trail.mat.uniforms.uW.value = 15; G.lineGoal = 0.6; audio.play('whoosh');
-    return (u) => { const d = lerp(238, 392, u), x = X(d) + Math.sin(u * 9) * 1.4, y = this.H(X(d), -d) + 3.4 + Math.sin(u * 7) * 1; Object.assign(q, { x, y, z: -d }); const e = d + 5; this.look([X(e) + 1.3, this.H(X(e), -e) + 2.9, -e], [x, y + 0.5, -d], 64, lerp(0.25, -0.25, u)); };
-  }],
-  [17, 2, 'neon', function () {
+  // ---- 14-17: battle. Now the golfers answer back. ----
+  [14, 0, 'neon', function () {
     this.card('spirit', { mode: 4, bg: ['#ffd83d', '#fff', '#fff'], kanji: false }); this.beat = 0; this.shake(0.8); audio.play('power');
     this.put(`<div class="op-vs"><div class="a">${face('daichi', 'angry')}${face('hana', 'angry')}</div><div class="b">${face('spirit', 'power', 'sakura')}</div><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M60 -2L46 34L58 38L42 66L54 70L40 102"/><path d="M60 -2L46 34L58 38L42 66L54 70L40 102"/></svg><b class="bang">VS</b></div>`, BEAT * 2);
   }],
-  // ---- 18-19: hush ----
+  [14, 2, 'neon', function (G) { // the forest closes in
+    const x = -14, z = -206, y = this.H(x, z); this.stand('hana', x, z, 0.3, { react: 'shiver', mood: 'shock' }); for (const [a, b] of [[-7, -3], [7, -4], [0, -9]]) G.W.overgrow(x + a, z + b, 5, { x, z }); audio.play('grow'); this.callMove('Overgrowth', true); G.P.petals(x, y + 2, z - 4, 70, ['#ff8bea', '#5ff4ff', '#fff'], 1.4);
+    return (u, t, dt) => { G.W.update(dt * 1.4); this.look([x + lerp(1.6, -0.6, u), y + 0.5, z + lerp(4.2, 6.6, u)], [x, y + lerp(1.3, 2.6, u), z], 58, lerp(-0.12, 0.06, u)); };
+  }],
+  [15, 0, 'neon', function (G) { // out of the trees
+    const x = -14, z = -206, g = this.address('hana', x, z, { mood: 'angry', club: 'iron' }), y = this.H(x, z), hit = 0.3; g.pose.swing = -1; G.lineGoal = 0.6; this.cue(hit, () => { this.impact('#ff4fd8', 0.09); this.strike(x, z, '#ff4fd8', 2); G.P.petals(x - 0.6, y + 0.4, z + 2.6, 60, ['#ff8bea', '#5ff4ff', '#fff'], 1.6); audio.play('spirit'); this.ball = null; });
+    return (u, t) => { this.swing(g, t, hit, 0.3); this.look([x + 1.5 - u * 0.2, y + 0.35, z - 2.2 - u * 0.4], [x - 0.6, y + 1.05, z], 50, lerp(-0.18, -0.02, u)); };
+  }],
+  [15, 2, 'neon', function (G) { // threading the gates, camera running backwards
+    const T = G.W.T, X = (d) => { const i = T.fairCurve.findIndex((p) => p[1] > d), a = T.fairCurve[Math.max(0, i - 1)], b = T.fairCurve[Math.max(0, i)]; return lerp(a[0], b[0], clamp((d - a[1]) / (b[1] - a[1] || 1))); }, q = (this.ball = { fly: 1, r: 0.15 }); G.trail.mat.uniforms.uCol2.value.set('#ff4fd8'); G.trail.mat.uniforms.uW.value = 15; G.lineGoal = 0.6; audio.play('whoosh');
+    return (u) => { const d = lerp(238, 392, u), x = X(d) + Math.sin(u * 9) * 1.4, y = this.H(X(d), -d) + 3.4 + Math.sin(u * 7) * 1; Object.assign(q, { x, y, z: -d }); const e = d + 5; this.look([X(e) + 1.3, this.H(X(e), -e) + 2.9, -e], [x, y + 0.5, -d], 64, lerp(0.25, -0.25, u)); };
+  }],
+  [16, 0, 'sakura', function (G) { // out of the sand she grew
+    const x = 26, z = -212, hit = 0.36; for (const b of G.W.bunkers) b.target = b.grow = 0; const b = G.W.bloom(x, z, 7); b.grow = 0.97; G.W.update(0.05); G.HS.syncTerrain(); const g = this.address('daichi', x, z, { mood: 'angry', club: 'wedge' }), y = this.H(x, z); g.pose.swing = -1; G.lineGoal = 0.5;
+    this.cue(hit, () => { this.strike(x, z, '#ffc83d', 1.6); for (const [a, c] of [[0, 0], [0.5, -0.6], [-0.4, -0.9]]) G.P.sand(x + a, y, z + c, 3.4); this.shake(1); audio.play('sand'); this.ball = { x, y, z, fly: 1, r: 0.09 }; });
+    return (u, t) => { this.swing(g, t, hit, 0.3); const s = t - hit; if (s > 0 && this.ball) Object.assign(this.ball, { x: x + s * 4, y: y + s * 13, z: z - s * 15 }); this.look([x + 2.3, y + 0.75, z - 3.1 - u * 0.5], [x - 0.35, y + lerp(1, 1.3, u), z], 52, lerp(0.16, -0.04, u)); };
+  }],
+  [16, 2, 'sakura', function (G) { // on, and on, into the wind
+    const x = 6, z = -190, y = this.H(x, z); this.stand('hana', x - 0.7, z, 1.2, { react: 'fist', mood: 'focus' }); this.stand('daichi', x + 0.7, z + 0.3, 1.35, { react: 'fist', mood: 'angry' }); this.wind = { x: -24, z: 3 }; audio.play('gale'); G.lineGoal = 0.3;
+    G.P.burst(130, () => ({ x: x + 6 + Math.random() * 16, y: y + Math.random() * 4.5, z: z + Math.random() * 8 - 4, vx: -26 - Math.random() * 14, vy: Math.random() * 3 - 1.5, g: 0, drag: 0.1, size: 0.09 + Math.random() * 0.1, life: 1.1, shape: 'petal', color: ['#fff', '#ffc4dc', '#ff9cc6', '#c9f29a'][(Math.random() * 4) | 0], spin: 9 }));
+    return (u) => this.look([x + lerp(2.6, 1.6, u), y + 0.6, z + (this.tall ? 6 : 4.2)], [x + 0.1, y + 1.15, z], 44, lerp(-0.1, -0.2, u));
+  }],
+  [17, 0, 'sakura', function (G) { // or take her side
+    this.card('spirit', { bg: WHO.spirit.bg, kanji: false }); this.put(`<div class="op-big mid"><div>${portrait('spirit', 'smug', 'sakura')}</div></div>`, BEAT * 2); this.cue(0.08, () => this.cap('Or be the course.', 0.66)); audio.play('power'); this.shake(0.4);
+  }],
+  [17, 2, 'sakura', function (G) { // and do it to Ren
+    const x = 6, z = -190, y = this.H(x, z); this.stand('ren', x, z, 0.1, { react: 'shiver', mood: 'shock' }); for (const b of G.W.bunkers) b.target = b.grow = 0; G.W.update(0.05); [[-6.5, 1], [6.5, 0], [0, -8]].forEach(([a, c], i) => this.cue(0.02 + i * 0.16, () => { this.bloom(x + a, z + c); this.shake(0.6); })); G.lineGoal = 0.4;
+    return (u, t, dt) => { G.W.update(dt * 2); this.look([x + lerp(1, -0.8, u), y + lerp(1.2, 3.1, easeOut(u)), z + lerp(3, this.tall ? 7.5 : 6.4, easeOut(u))], [x, y + lerp(1.2, 0.45, u), z], 54, lerp(-0.12, 0.08, u)); };
+  }],
+  // ---- 18-19: hush. She watches. ----
   [18, 0, 'sakura', function (G) {
-    this.root.classList.add('wide'); this.tint('op-hush'); this.beat = 0; this.nopole = true; const p = G.W.T.pin, y = this.H(p.x, p.z), D = 3.1, L = BAR * 2; this.cue(0.15, () => this.cap('One ball. One cup.', 1.3)); this.cue(1.6, () => this.cap('One very angry lawn.', 1.25)); this.stand('hana', p.x - 1.5, p.z + 5.2, Math.PI - 0.25, { react: 'shiver', mood: 'shock' }); this.stand('daichi', p.x + 0.2, p.z + 5.6, Math.PI, { react: 'fist', mood: 'focus' }); this.cue(0.02, () => audio.play('putt'));
-    return (u, t) => { const k = 1 - (1 - clamp(t / (L - 0.05))) ** 2.1, d = D * (1 - k * 0.965); this.ball = { x: p.x + 0.25 * d * (1 - k), y: this.H(p.x, p.z + d) + 0.0, z: p.z + d, r: 0.07 }; const e = easeInOut(u); this.look([p.x + lerp(1.1, 0.62, e), y + lerp(0.36, 0.3, e), p.z - lerp(1.5, 0.72, e)], [p.x - 0.12, y + lerp(0.62, 0.12, e), p.z + lerp(1.6, 0.25, e)], lerp(50, 42, e), 0.05); };
+    this.root.classList.add('wide'); this.tint('op-hush'); this.beat = 0; this.nopole = true; const p = G.W.T.pin, y = this.H(p.x, p.z), D = 3.1, L = BAR * 2; this.cue(0.15, () => this.cap('One ball. One cup.', 1.3)); this.cue(1.6, () => this.cap('One very angry lawn.', 1.25)); this.stand('hana', p.x - 1.5, p.z + 5.2, Math.PI - 0.25, { react: 'shiver', mood: 'shock' }); this.stand('daichi', p.x + 0.2, p.z + 5.6, Math.PI, { react: 'fist', mood: 'focus' }); this.cue(0.02, () => audio.play('putt')); const show = giant(this, p.x - 62, p.z + 330, 260, 'sakura', '#31425a', 0.3);
+    return (u, t) => { show(0.8 * smooth(0, 0.3, u)); const k = 1 - (1 - clamp(t / (L - 0.05))) ** 2.1, d = D * (1 - k * 0.965); this.ball = { x: p.x + 0.25 * d * (1 - k), y: this.H(p.x, p.z + d) + 0.0, z: p.z + d, r: 0.07 }; const e = easeInOut(u); this.look([p.x + lerp(1.1, 0.62, e), y + lerp(0.36, 0.3, e), p.z - lerp(1.5, 0.72, e)], [p.x - 0.12, y + lerp(0.62, 0.12, e), p.z + lerp(1.6, 0.25, e)], lerp(50, 42, e), 0.05); };
   }],
   // ---- 20-25: everything at once ----
   [20, 0, 'sakura', function (G) {
     this.root.classList.remove('wide'); this.nopole = true; const p = G.W.T.pin, y = this.H(p.x, p.z), w = this.tall ? 0.85 : 1.3, b = this.stand('daichi', p.x + w, p.z + 1.9, Math.PI + 0.2, { react: 'cheer', mood: 'happy' }); this.stand('hana', p.x - w, p.z + 1.7, Math.PI - 0.3, { react: 'cheer', mood: 'happy' }); b.pose.rt = 0.2; this.flash(); this.shake(0.7); audio.play('cup', 1); audio.play('cheer', 0.9); G.HS.burst(4, '#ffd83d'); G.P.jackpot(p.x, y + 0.12, p.z, 3, '#ffd83d'); this.cue(BEAT * 2, () => { G.P.jackpot(p.x, y + 0.12, p.z, 1, '#ff7fb2'); G.P.confetti(p.x, y + 1, p.z + 1); }); G.lineK = 1; G.lineGoal = 0.35;
     return (u) => { const q = lerp(-0.35, 0.4, easeOut(u)), R = lerp(2, this.tall ? 3.4 : 2.9, easeOut(u)); this.look([p.x + Math.sin(q) * R, y + lerp(0.25, 0.7, u), p.z - Math.cos(q) * R], [p.x, y + 1.15, p.z + 1], 54, lerp(0.1, -0.05, u)); };
   }],
-  ...['hana', 'daichi', 'ren', 'spirit'].map((who, i) => [21, i, 'sakura', function () { // roll call, one beat each
-    audio.play('whoosh'); this.shake(0.35); if (who === 'spirit') { this.card(who, { right: true, kx: 0.95 }); this.put(`<div class="op-big"><div>${portrait('spirit', 'smug', 'sakura')}</div></div>`, BEAT); return; }
-    const y = this.H(0, 0), s = i % 2 ? 1 : -1; this.card(who, { right: s < 0 }); const g = this.stand(who, 0, 0, s * 0.25, { react: ['callout', 'shoulder', 'shoulder'][i], mood: ['happy', 'happy', 'focus'][i] }), k = g.size; return (u, t) => this.look([s * 0.5, y + 1.2, 2.5 - t * 0.5], [s * (this.tall ? 0 : 0.35), y + 1.36 * k, 0], 38, -s * 0.12);
+  ...['hana', 'daichi', 'spirit'].map((who, i) => [21, i, 'sakura', function () { // roll call, and the Course gets the last word
+    audio.play('whoosh'); this.shake(0.35); if (who === 'spirit') { this.card(who, { right: true, kx: 0.95 }); this.put(`<div class="op-big"><div>${portrait('spirit', 'smug', 'sakura')}</div></div>`, BEAT * 2); return; }
+    const y = this.H(0, 0), s = i % 2 ? 1 : -1; this.card(who, { right: s < 0 }); const g = this.stand(who, 0, 0, s * 0.25, { react: ['callout', 'shoulder'][i], mood: 'happy' }), k = g.size; return (u, t) => this.look([s * 0.5, y + 1.2, 2.5 - t * 0.5], [s * (this.tall ? 0 : 0.35), y + 1.36 * k, 0], 38, -s * 0.12);
   }]),
   [22, 0, 'sakura', function (G) { // two golfers, one mountain-sized opponent
     const y = this.H(0, 0), T = this.tall, w = T ? 0.78 : 1.45; this.stand('hana', -w, 0, Math.PI - 0.2, { react: 'stand' }); this.stand('daichi', w, 0.1, Math.PI + 0.2, { react: 'stand' }); const show = giant(this, 0, -400, 330, 'sakura', '#3a2f7a', 0.14); this.wind = { x: 9, z: 9 }; this.dry = true; this.rain = 0.62; audio.play('gale'); this.cue(BAR * 0.98, () => { this.flash(); this.shake(1); this.put(logo('fin'), END); this.lightning(-120, -330, 260); audio.play('spirit'); audio.play('cheer', 0.5); G.P.petals(0, y + 1, -3, 90); });
