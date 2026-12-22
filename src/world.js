@@ -139,7 +139,7 @@ export class World {
   overgrow(x, z, r, avoid) {
     const alive = this.patches.filter((b) => b.target);
     if (alive.length >= 4) alive[0].target = 0;
-    const q = rng(Math.floor(x * 31 + z * 17) + 7), kind = this.hole.id === 'neon' ? 'neon' : 'sakura', spec = TREE[kind];
+    const q = rng(Math.floor(x * 31 + z * 17) + 7), kind = this.hole.grow, spec = TREE[kind];
     const trees = [], n = 4, a0 = q() * 6.28;
     for (let i = 0; i < n; i++) {
       const a = a0 + (i / (n - 1)) * 6.28, rr = i === 0 ? 0 : r * 0.72;

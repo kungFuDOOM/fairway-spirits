@@ -2,12 +2,12 @@
 // The golfers a player can pick. Cosmetic only: both swing with identical physics.
 export const HEROES = ['hana', 'daichi'];
 export const CAST = {
-  hana: { name: 'Hana Kazemori', short: 'Hana', tag: 'Light feet, loud heart', drive: 'SPIRIT DRIVE', col: '#ff4f8b', bio: 'Hana Kazemori plays three holes.' },
-  daichi: { name: 'Daichi Homura', short: 'Daichi', tag: 'Big swing, good manners', drive: 'QUAKE DRIVE', col: '#f0622a', talks: 1, bio: "Daichi Homura plays three holes. A groundskeeper's son, he greets the turf before he hits it." },
+  hana: { name: 'Hana Kazemori', short: 'Hana', tag: 'Light feet, loud heart', drive: 'SPIRIT DRIVE', col: '#ff4f8b', bio: 'Hana Kazemori plays nine holes.' },
+  daichi: { name: 'Daichi Homura', short: 'Daichi', tag: 'Big swing, good manners', drive: 'QUAKE DRIVE', col: '#f0622a', talks: 1, bio: "Daichi Homura plays nine holes. A groundskeeper's son, he greets the turf before he hits it." },
 };
 export const LINES = {
   spirit: {
-    greet: { sakura: ['Welcome. Mind the grass. It minds you.'], storm: ['The sea is hungry today.'], neon: ['New shrine, same old grudge.'] },
+    greet: { sakura: ['Welcome. Mind the grass. It minds you.'], storm: ['The sea is hungry today.'], neon: ['New shrine, same old grudge.'], maple: ['Every leaf here fell on purpose.', 'Mind the gap. It minds you back.'], marsh: ['Follow the lights. Some of them are honest.', 'The toad is watching. The toad is always watching.'], frost: ['Hush. You will wake the ice.', 'Cold hands? What a shame.'], dune: ['That fairway? Are you sure it is there?', 'I have more sand than you have patience.'], ember: ['Careful. I am in a mood.', 'Lost balls here do not come back. They melt.'], crown: ['No more masks, little golfer. Play ME.', 'You climbed all this way to fall.'] },
     gale: ['Lean on this!', 'The wind changed its mind.', 'Breathe in. My turn.'], bunker: ['Bloom, little desert!', 'Sand. You looked thirsty.', 'I grew you a gift.'], warp: ['Was it always that steep?', 'The green is a wave. Ride it.', 'Oops. I shrugged.'], growth: ['Trees grow fast when I am cross.', 'Too open. Let me decorate.'], tempest: ['Rain! Beautiful rain!', 'Drown your nerve!'],
     good: ['Hmph. Lucky blade of grass.', 'You read me well.', 'Do not get comfortable.'], bad: ['I felt that. It was delicious.', 'The course remembers.', 'Down you go.'], countered: ['You pushed BACK?', 'Rude!'], lose: ['Fine. Take your little flag.'], win: ['The turf always wins.'],
   },
@@ -22,7 +22,7 @@ export const LINES = {
     round: { under: 'You played against the golf course, and the golf course blinked.', even: 'The Course respects you. Slightly.', over: 'The Course would love a rematch.' },
   },
   daichi: {
-    greet: { sakura: ['Good morning, turf! Pardon my spikes.'], storm: ['Big wind! Good. I brought big shoulders.'], neon: ['Even the grass glows! Beautiful!'] },
+    greet: { sakura: ['Good morning, turf! Pardon my spikes.'], storm: ['Big wind! Good. I brought big shoulders.'], neon: ['Even the grass glows! Beautiful!'], maple: ['Look at those maples! Who rakes all this?'], marsh: ['Evening, toad! Lovely pond you keep!'], frost: ['Brr! Grass under a blanket. Sleep well!'], dune: ['That is the biggest bunker I ever saw!'], ember: ['Hot ground! Warm feet, cool head!'], crown: ['Dad, I am mowing the SKY! Well. Golfing it.'] },
     perfect: ['HA! Right in the bones!', 'Dad would frame that one.', 'Felt that in my boots!'], good: ['Go on, big fella!', 'That will do nicely!', 'Fly, you little rock!'], bad: ['Sorry, grass! My fault!', 'Oof. All elbow.', 'I will fix that divot!'],
     gale: ['Whoa! Hold on to your hats!', 'That breeze has muscles!'], bunker: ['Hey! I just raked there!', 'Who ordered a beach?!'], warp: ['The floor is moving! Politely stop!', 'Greens should sit STILL!'], growth: ['I am NOT mowing that!', 'That tree was not on the map!'], tempest: ['Good for the roots. Bad for me!', 'Rain? I work in rain!'],
     spirit: ['Stand back! Heavy lifting!', 'Shake the ground, not the hands!'], counter: ['I do not budge!', 'Heels in. Not today!'], cup: ['BOOM! STRAIGHT TO THE CUP!', 'FEEL THE EARTH ROAR!'], par: ['Par! Solid as bedrock!', 'HA! Held my ground!'], over: ['The hole moved. I saw it.', 'I will mow in apology.'], land: ['Lovely spot. Thank you, turf!', 'See? We can be friends!'], miss: ['Fair play, Course. Fair play.', 'Okay. Deep breath. Bigger smile.'],

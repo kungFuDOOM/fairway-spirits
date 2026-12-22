@@ -16,9 +16,60 @@ const ridge = (g, r, W, y, amp, c, f, base) => {
   g.lineTo(W, base); g.fill();
 };
 
+const stars = (g, r, W, hz, n, rgb = '255,250,235') => { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${rgb},${0.3 + r() * 0.7})`; const s = r() < 0.05 ? 3.4 : r.range(1, 2); g.fillRect(r() * W, r() * r() * hz * 0.85, s, s); } };
+const disc = (g, x, y, R, c, halo) => { const q = g.createRadialGradient(x, y, R * 0.9, x, y, R * 2.4); q.addColorStop(0, halo + '99'); q.addColorStop(1, halo + '00'); g.fillStyle = q; g.fillRect(x - R * 2.5, y - R * 2.5, R * 5, R * 5); g.fillStyle = c; g.beginPath(); g.arc(x, y, R, 0, TAU); g.fill(); };
+// Long flat evening clouds.
+const streaks = (g, r, W, y0, y1, n, cs) => { for (let i = 0; i < n; i++) { const x = r() * W, y = r.range(y0, y1), w = r.range(160, 520), h = r.range(7, 22); g.fillStyle = cs[i % cs.length]; g.beginPath(); g.moveTo(x - w, y); g.quadraticCurveTo(x - w * 0.3, y - h * 1.5, x + w * 0.2, y - h); g.quadraticCurveTo(x + w * 0.7, y - h * 0.8, x + w, y); g.quadraticCurveTo(x, y + h * 0.55, x - w, y); g.fill(); } };
+// Faceted peaks: a lit face, a shaded face, an optional cap.
+const peaks = (g, r, W, base, n, [h0, h1], [lit, dark, cap], capAt = 0.42) => {
+  for (let i = 0; i < n; i++) {
+    const x = ((i + r() * 0.7) / n) * W, h = r.range(h0, h1), w = h * r.range(0.75, 1.15), k = r.range(-0.16, 0.16) * w, top = base - h, m = [x + k + w * 0.1, base - h * 0.45];
+    g.fillStyle = lit; g.beginPath(); g.moveTo(x + k, top); g.lineTo(x - w * 0.45, base - h * 0.4); g.lineTo(x - w, base); g.lineTo(x + w, base); g.lineTo(x + w * 0.5, base - h * 0.46); g.fill();
+    g.fillStyle = dark; g.beginPath(); g.moveTo(x + k, top); g.lineTo(...m); g.lineTo(x + k - w * 0.08, base); g.lineTo(x + w, base); g.lineTo(x + w * 0.5, base - h * 0.46); g.fill();
+    if (cap) { const c = h * capAt; g.fillStyle = cap; g.beginPath(); g.moveTo(x + k, top); g.lineTo(x + k - c * 0.62, top + c * 0.92); g.lineTo(x + k - c * 0.3, top + c * 0.72); g.lineTo(x + k - c * 0.08, top + c * 1.1); g.lineTo(x + k + c * 0.16, top + c * 0.7); g.lineTo(x + k + c * 0.42, top + c * 0.96); g.fill(); }
+  }
+};
+// Holes 4 to 9. W wraps all the way round; the hole plays toward the middle.
+const SKIES = {
+  maple(g, r, W, H, hz) {
+    disc(g, W * 0.565, hz - 175, 120, '#fff3c4', '#ffd27a'); streaks(g, r, W, hz - 460, hz - 90, 34, ['#ffe9c0cc', '#ffb98acc', '#d98aa6aa']);
+    ridge(g, r, W, hz - 4, 200, '#c98a9c', 5, H); ridge(g, r, W, hz + 18, 160, '#b06a7c', 7, H); ridge(g, r, W, hz + 38, 120, '#b9574f', 9, H); ridge(g, r, W, hz + 56, 84, '#d9713c', 13, H);
+    g.strokeStyle = '#5a3350'; g.lineWidth = 4; g.lineCap = 'round'; for (let i = 0; i < 11; i++) { const k = Math.abs(i - 5), x = W * 0.47 + (i - 5) * 30, y = hz - 330 + k * 15; g.beginPath(); g.moveTo(x - 11, y - 6); g.quadraticCurveTo(x - 4, y - 7, x, y); g.quadraticCurveTo(x + 4, y - 7, x + 11, y - 6); g.stroke(); } // geese, heading south
+  },
+  marsh(g, r, W, H, hz) {
+    stars(g, r, W, hz, 420); disc(g, W * 0.57, hz - 380, 84, '#fff7d8', '#ffe9b0'); g.fillStyle = '#efdcae'; for (const [a, b, c] of [[-28, -14, 18], [22, 26, 14], [18, -34, 10]]) { g.beginPath(); g.arc(W * 0.57 + a, hz - 380 + b, c, 0, TAU); g.fill(); }
+    streaks(g, r, W, hz - 330, hz - 110, 22, ['#b98fb8aa', '#f0ac9caa', '#6f8fc0aa']); ridge(g, r, W, hz + 4, 170, '#5d7fae', 5, H); ridge(g, r, W, hz + 24, 130, '#446f92', 8, H); ridge(g, r, W, hz + 42, 90, '#33637a', 12, H);
+    g.fillStyle = '#2a5464'; for (let x = 0; x < W; x += r.range(16, 40)) { const h = r.range(30, 92); g.beginPath(); g.moveTo(x, hz + 24 - h); g.lineTo(x + 13, hz + 60); g.lineTo(x - 13, hz + 60); g.fill(); } // cedars
+    for (let i = 0; i < 16; i++) { g.fillStyle = '#d3e2e055'; g.beginPath(); g.ellipse(r() * W, hz + r.range(-24, 36), r.range(180, 420), r.range(5, 13), 0, 0, TAU); g.fill(); }
+  },
+  frost(g, r, W, H, hz) {
+    for (let b = 0; b < 3; b++) { const o = r() * 9; for (let x = 0; x < W; x += 8) { const a = (x / W) * TAU, y = hz - 560 + b * 80 + 60 * Math.sin(a * 3 + o) + 24 * Math.sin(a * 8 + o * 2), h = 130 + 60 * Math.sin(a * 5 + o * 3), k = Math.max(0, 0.34 + 0.3 * Math.sin(a * 4 + o * 1.7)), q = g.createLinearGradient(0, y - h, 0, y + 14); q.addColorStop(0, ['#8ff5d800', '#a8c8ff00', '#e0b0ff00'][b]); q.addColorStop(1, ['#8ff5d8', '#a8d8ff', '#dcb4ff'][b]); g.globalAlpha = k; g.fillStyle = q; g.fillRect(x, y - h, 8, h + 14); } } g.globalAlpha = 1; // aurora
+    peaks(g, r, W, hz + 14, 17, [210, 370], ['#a9c1ea', '#829ed6', '#ffffff'], 0.5); peaks(g, r, W, hz + 40, 24, [110, 220], ['#cfdff6', '#9fb8e4', '#ffffff'], 0.55); ridge(g, r, W, hz + 60, 70, '#e8f1fd', 11, H);
+  },
+  dune(g, r, W, H, hz) {
+    disc(g, W * 0.6, hz - 520, 92, '#fffdf0', '#fff3b8'); streaks(g, r, W, hz - 420, hz - 170, 14, ['#ffffffcc', '#fdf0d8cc']);
+    for (let i = 0; i < 12; i++) { const x = ((i + r() * 0.6) / 12) * W, w = r.range(70, 190), h = r.range(90, 230), y = hz + 20; g.fillStyle = '#d99a78'; g.beginPath(); g.moveTo(x - w, y); g.lineTo(x - w * 0.74, y - h * 0.5); g.lineTo(x - w * 0.62, y - h); g.lineTo(x + w * 0.6, y - h * 0.97); g.lineTo(x + w * 0.72, y - h * 0.46); g.lineTo(x + w, y); g.fill(); g.fillStyle = '#c17f68'; g.beginPath(); g.moveTo(x + w * 0.1, y - h * 0.985); g.lineTo(x + w * 0.6, y - h * 0.97); g.lineTo(x + w * 0.72, y - h * 0.46); g.lineTo(x + w, y); g.lineTo(x + w * 0.25, y); g.lineTo(x + w * 0.02, y - h * 0.5); g.fill(); g.fillStyle = '#f0bd92'; for (const q of [0.3, 0.62]) g.fillRect(x - w * 0.68, y - h * q, w * 0.7, 6); } // mesas
+    ridge(g, r, W, hz + 30, 90, '#eec088', 6, H); ridge(g, r, W, hz + 48, 76, '#f6d29a', 9, H); ridge(g, r, W, hz + 62, 58, '#eebf78', 14, H);
+  },
+  ember(g, r, W, H, hz) {
+    stars(g, r, W, hz, 160, '255,200,170'); peaks(g, r, W, hz + 26, 20, [90, 210], ['#5a2c46', '#3a1a34'], 0);
+    const x = W * 0.535, y = hz + 24, h = 390; for (let i = 0; i < 26; i++) { const t = i / 26, R = 34 + t * 120, a = x + Math.sin(t * 5) * 40 + t * 170; g.fillStyle = ['#3a1c34', '#54263c', '#7a3340'][i % 3]; g.beginPath(); g.arc(a + r.range(-24, 24), y - h - t * 330, R * 0.62, 0, TAU); g.fill(); } // plume
+    disc(g, x, y - h + 6, 46, '#fff0a0', '#ff8a2a'); const side = (s) => { for (let i = 0; i <= 18; i++) { const t = i / 18; g.lineTo(x + s * (58 + 520 * Math.pow(t, 1.5)), y - h * (1 - t)); } };
+    g.fillStyle = '#4a2238'; g.beginPath(); g.moveTo(x - 58, y - h); side(-1); g.lineTo(x + 578, y); for (let i = 18; i >= 0; i--) { const t = i / 18; g.lineTo(x + 58 + 520 * Math.pow(t, 1.5), y - h * (1 - t)); } g.quadraticCurveTo(x, y - h + 34, x - 58, y - h); g.fill(); g.fillStyle = '#331530'; g.beginPath(); g.moveTo(x + 14, y - h + 16); side(1); g.lineTo(x + 170, y); g.lineTo(x + 60, y - h * 0.5); g.fill();
+    g.strokeStyle = '#ff8a2a'; g.lineCap = g.lineJoin = 'round'; for (const [s, w] of [[-22, 13], [18, 17], [40, 9]]) { g.lineWidth = w; g.beginPath(); g.moveTo(x + s, y - h + 14); let q = x + s; for (let i = 1; i < 8; i++) { q += s * 0.42 + r.range(-20, 20); g.lineTo(q, y - h + 14 + i * 42); } g.stroke(); g.save(); g.lineWidth = w * 0.4; g.strokeStyle = '#fff0a0'; g.stroke(); g.restore(); }
+    streaks(g, r, W, hz - 420, hz - 60, 26, ['#a03c46aa', '#ff9a4a99', '#5a2440cc']); ridge(g, r, W, hz + 44, 84, '#3d1b32', 9, H); ridge(g, r, W, hz + 60, 60, '#2c1328', 14, H);
+  },
+  crown(g, r, W, H, hz) {
+    stars(g, r, W, hz, 900); const x = W * 0.6, y = hz - 470, R = 150; disc(g, x, y, R, '#ffe9c8', '#ffc8e8'); g.save(); g.beginPath(); g.arc(x, y, R, 0, TAU); g.clip(); for (const [a, h, c] of [[-70, 30, '#ffd0c0'], [-10, 44, '#ffc0d4'], [62, 34, '#e8aee4'], [112, 40, '#b892e4']]) { g.fillStyle = c; g.beginPath(); g.ellipse(x, y + a, R * 1.1, h * 0.5, -0.12, 0, TAU); g.fill(); } g.restore();
+    g.save(); g.translate(x, y); g.rotate(-0.22); g.strokeStyle = '#fff3cf'; g.lineWidth = 13; g.beginPath(); g.ellipse(0, 0, R * 1.85, R * 0.4, 0, -0.32, Math.PI + 0.32); g.stroke(); g.strokeStyle = '#ffb8dc'; g.lineWidth = 6; g.beginPath(); g.ellipse(0, 0, R * 2.08, R * 0.48, 0, -0.3, Math.PI + 0.3); g.stroke(); g.restore(); // ringed moon
+    g.strokeStyle = '#fff6d8'; g.lineCap = 'round'; for (let i = 0; i < 9; i++) { const a = r() * W, b = r.range(60, 380), l = r.range(60, 150); g.lineWidth = 3; g.globalAlpha = 0.75; g.beginPath(); g.moveTo(a, b); g.lineTo(a - l, b + l * 0.42); g.stroke(); } g.globalAlpha = 1;
+    for (let k = 0; k < 3; k++) for (let i = 0; i < 14; i++) { const h = r.range(56, 150); cumulus(g, r, ((i + r()) / 14) * W, hz + 8 + k * 26 - r.range(0, 40), h * r.range(2.4, 3.8), h, ['#d8b4ee', '#f2cdee', '#fff4fb'][k], ['#b190e0', '#dcb2e8', '#f8daf0'][k], ['#8f76d0', '#bb98de', '#e2bfea'][k]); }
+  },
+};
 function paint(id, g, W, H) {
   const r = rng(id.length * 91 + 5), hz = H * 0.88; // horizon row
-  if (id === 'sakura') {
+  if (SKIES[id]) SKIES[id](g, r, W, H, hz);
+  else if (id === 'sakura') {
     for (let i = 0; i < 13; i++) { const x = ((i + 0.15 + r() * 0.5) / 13) * W, h = r.range(70, 210); cumulus(g, r, x, hz - r.range(20, 120), h * r.range(1.7, 2.7), h, '#ffffff', '#f6e6fb', '#c7c6f0'); }
     // Fuji-style peak, centred down-course (u=.5)
     const fx = W * 0.545, fy = hz + 20, fh = 300, fw = 520;

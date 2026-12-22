@@ -3,11 +3,10 @@ import * as THREE from 'three';
 import { THEMES, U, GLSL, applyTheme, toon, ink, inked, merge, col, canvasTex, Ribbon } from './gfx.js';
 import { makeSky } from './sky.js';
 import { CELL } from './terrain.js';
-import { rng, smooth, lerp, hyp, fbm, noise, TAU, clamp, backOut } from './util.js';
+import { treeGeo, rockGeo, cyl, torii, lantern, bridge, lighthouse, shrine, pagoda, ropeBridge, lotus, floatLantern, toad, bellTower, snowman, sandArch, sandFox, column, oniGate, vent, skyIsle, starGate, cloudPuff } from './models.js';
+import { rng, smooth, lerp, hyp, fbm, TAU, clamp, backOut } from './util.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n);
-const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
 
 // ---------- terrain material ----------
 function terrainMat(T, th, shadowTex) {
@@ -85,13 +84,17 @@ function terrainMat(T, th, shadowTex) {
 function waterMat(T, th, sdf, sea) {
   const c = (k) => ({ value: col(k) });
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: !!sea,
+    transparent: true, depthWrite: !!sea, defines: th.clouds ? { CLOUDS: 1 } : {},
     uniforms: { ...U, uSdf: { value: sdf }, uOrg: { value: new THREE.Vector4(T.x0, T.z0, (T.nx - 1) * CELL, (T.nz - 1) * CELL) }, uRes: { value: new THREE.Vector2(T.nx, T.nz) }, a: c(th.water[0]), b: c(th.water[1]), f: c(th.water[2]), uSea: { value: sea ? 1 : 0 }, uRp: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -9, 0)) } },
     vertexShader: `${GLSL} uniform float uSea; varying vec3 vW; varying float vH; void main(){ vec4 w=modelMatrix*vec4(position,1.); vH=0.; if(uSea>.5){ vH=sin(w.x*.09+uTime*1.1)*.35+sin(w.z*.13-uTime*1.4+w.x*.05)*.3; w.y+=vH*(1.+uRain); } vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `${GLSL} uniform sampler2D uSdf;uniform vec4 uOrg;uniform vec2 uRes;uniform vec3 a,b,f;uniform float uSea;uniform vec4 uRp[4];varying vec3 vW;varying float vH;
       vec2 cell(vec2 p){ vec2 i=floor(p),q=fract(p); float m=9.,m2=9.; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 o=vec2(x,y); float h=h21(i+o); vec2 r=o+.5+.42*sin(uTime*.7+6.28*vec2(h,h21(i+o+9.)))-q; float d=dot(r,r); if(d<m){m2=m;m=d;}else if(d<m2)m2=d; } return vec2(sqrt(m),sqrt(m2)); }
       void main(){ vec2 p=vW.xz; vec2 q=(p-uOrg.xy)/uOrg.zw; float w=-40.; vec2 cq=clamp(q,0.,1.); w=texture2D(uSdf,(cq*(uRes-1.)+.5)/uRes).a; float outk=length((q-cq)*uOrg.zw); w-=outk;
       float dist=length(cameraPosition-vW); float sc=uSea>.5?.16:.42; vec2 d=cell(p*sc+uWind*uTime*.03*0.+vec2(uTime*.06,uTime*.09)); float ln=1.-smoothstep(.05,.09,d.y-d.x);
+      #ifdef CLOUDS
+        ln=0.; d.x=1.; // soft banks, no ripples
+      #endif
+
       float k=smoothstep(.45,.5,vn(p*.06+uTime*.05)); vec3 c=mix(a,b,k*.55); c=mix(c,b*1.12,(1.-smoothstep(.2,.24,d.x))*.5*(1.-smoothstep(80.,220.,dist))); c=mix(c,f,ln*(.55-.3*uNeon)*(1.-smoothstep(90.,300.,dist)));
       c=mix(c,b*1.15,smoothstep(.3,.5,vH)*.5); c=mix(c,min(b*1.12+.04,vec3(1.)),smoothstep(7.,1.5,-w)*.42); // shallows
       float gl=step(.9,vn(vec2(p.x*.5+uTime*.22,p.y*2.3-uTime*.1)))*step(.55,vn(p*.11-uTime*.07)); c=mix(c,f,gl*.6*smoothstep(10.,26.,dist)*(1.-smoothstep(130.,320.,dist))); // flat sun glints
@@ -104,74 +107,11 @@ function waterMat(T, th, sdf, sea) {
   });
 }
 
-// ---------- vegetation ----------
-function blob(r, detail, seed, amp = 0.16) {
-  const g = new THREE.IcosahedronGeometry(r, detail), p = g.attributes.position, n = g.attributes.normal;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i) / r, y = p.getY(i) / r, z = p.getZ(i) / r; const k = 1 + amp * (noise(x * 2.6 + seed, y * 2.6 + z * 1.9) + 0.5 * noise(z * 5 + seed, x * 5 + y * 4)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * (y < -0.2 ? 0.72 : 1), p.getZ(i) * k); n.setXYZ(i, x, y, z); }
-  return g;
-}
-function limb(pts, r0, r1, n = 7) {
-  const c = new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), g = new THREE.TubeGeometry(c, 8, 1, n, false), p = g.attributes.position;
-  for (let i = 0; i <= 8; i++) { const q = c.getPointAt(i / 8), R = lerp(r0, r1, i / 8); for (let j = 0; j <= n; j++) { const k = i * (n + 1) + j; p.setXYZ(k, q.x + (p.getX(k) - q.x) * R, q.y + (p.getY(k) - q.y) * R, q.z + (p.getZ(k) - q.z) * R); } }
-  return g;
-}
-function treeGeo(kind, hi) {
-  const D = hi ? 3 : 1, P = [];
-  if (kind === 'sakura' || kind === 'neon') {
-    const N = kind === 'neon', bark = N ? '#2c1b66' : '#6b4550', bark2 = N ? '#5a3fc0' : '#8c5f62';
-    const c = N ? [['#ff62d6', '#9b2fd0'], ['#ff8be6', '#b23be0'], ['#c95cff', '#6a2bc4']] : [['#ffb9d6', '#f07fb0'], ['#ffd0e3', '#f594bf'], ['#ff9fc8', '#e36fa6']];
-    P.push({ g: limb([[0, -0.4, 0], [0.18, 1.3, 0.05], [-0.12, 2.7, 0], [0.1, 4.4, 0.1]], 0.42, 0.2), c: bark2, c2: bark });
-    if (hi) { P.push({ g: limb([[0, 2.2, 0], [1.1, 3.2, 0.3], [2, 4.4, 0.5]], 0.19, 0.08, 5), c: bark2 }); P.push({ g: limb([[-0.05, 2.5, 0], [-1, 3.5, -0.5], [-1.9, 4.6, -0.7]], 0.17, 0.08, 5), c: bark2 }); }
-    const B = [[0, 5.9, 0, 2.05, 0], [1.95, 5.0, 0.6, 1.5, 1], [-1.85, 5.2, -0.6, 1.55, 2], [0.3, 4.9, 1.75, 1.4, 1], [-0.4, 5.1, -1.8, 1.45, 0]];
-    for (const [x, y, z, r, k] of hi ? B : B.slice(0, 3)) P.push({ g: blob(r, D, x * 3 + y), p: [x, y, z], c: c[k][0], c2: c[k][1], e: N ? 0.42 : 0 });
-  } else if (kind === 'pine') {
-    P.push({ g: limb([[0, -0.4, 0], [0.05, 2, 0], [0, 7, 0]], 0.32, 0.1), c: '#7a5444', c2: '#5c3c38' });
-    for (let i = 0; i < 4; i++) { const g = new THREE.ConeGeometry(2.4 - i * 0.48, 2.9 - i * 0.2, hi ? 14 : 7, hi ? 2 : 1), p = g.attributes.position; if (hi) for (let j = 0; j < p.count; j++) { const a = Math.atan2(p.getZ(j), p.getX(j)), k = 1 + 0.13 * Math.sin(a * 7 + i * 2); if (p.getY(j) < 1.2) p.setXYZ(j, p.getX(j) * k, p.getY(j) - 0.12 * Math.sin(a * 7 + i), p.getZ(j) * k); } P.push({ g, p: [0, 2.9 + i * 1.65, 0], r: [0, i, 0], c: '#4fa873', c2: '#256b5c' }); }
-  } else if (kind === 'pine2') { // wind-swept matsu
-    P.push({ g: limb([[0, -0.4, 0], [0.5, 1.6, 0.1], [-0.2, 3.2, 0], [0.7, 5, 0]], 0.36, 0.14), c: '#8a6150', c2: '#5f4240' }); if (hi) P.push({ g: limb([[0, 2.9, 0], [-1, 3.6, 0.3], [-1.9, 4, 0.4]], 0.16, 0.08, 5), c: '#7a5444' });
-    for (const [x, y, z, r] of [[0.9, 5.4, 0, 1.75], [-1.7, 4.3, 0.4, 1.3], [1.9, 4.3, -0.7, 1.15], [0.1, 4.7, 1.3, 1.1]]) P.push({ g: blob(r, D, x + y), p: [x, y, z], s: [1.15, 0.46, 1.05], c: '#5fae72', c2: '#2c7362' });
-  } else if (kind === 'neon2') { // crystal cypress
-    P.push({ g: limb([[0, -0.4, 0], [0, 3, 0], [0, 7, 0]], 0.3, 0.1), c: '#3a2690' });
-    for (let i = 0; i < 4; i++) P.push({ g: new THREE.ConeGeometry(2.1 - i * 0.42, 2.8, 6), p: [0, 4 + i * 1.6, 0], r: [0, i * 0.5, 0], c: '#45e6e0', c2: '#2a55c8', e: 0.35 });
-  } else {
-    for (let i = 0; i < 5; i++) { const a = i * 1.256, x = Math.cos(a) * 0.55, z = Math.sin(a) * 0.55, h = 8 + (i % 3); P.push({ g: limb([[x, -0.3, z], [x * 1.2, h * 0.5, z * 1.2], [x * 2.4, h, z * 2.4]], 0.12, 0.07, 5), c: '#7dffb0', c2: '#22a07c', e: 0.45 }); P.push({ g: blob(0.85, hi ? 2 : 1, i), p: [x * 2.3, h - 0.6, z * 2.3], s: [1, 1.5, 1], c: '#5dffc0', c2: '#1a9c8c', e: 0.3 }); }
-  }
-  return merge(P);
-}
 const geoCache = {};
 const tg = (k, hi) => (geoCache[k + hi] ||= treeGeo(k, hi));
 
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = V(0, 1, 0), S3 = V(1, 1, 1), P3 = V(0, 0, 0);
 const setInst = (m, i, x, y, z, rot, sx, sy = sx) => { M4.compose(P3.set(x, y, z), Q.setFromAxisAngle(UP, rot), S3.set(sx, sy, sx)); m.setMatrixAt(i, M4); };
-
-// ---------- props ----------
-function torii(neon, s = 1) {
-  const c = neon ? '#ff4fd8' : '#e8483f', k = neon ? '#3df6ff' : '#3a2438', e = neon ? 1 : 0;
-  return merge([
-    { g: cyl(0.3, 0.36, 7, 12), p: [-3.4, 3.5, 0], r: [0, 0, -0.045], c, e }, { g: cyl(0.3, 0.36, 7, 12), p: [3.4, 3.5, 0], r: [0, 0, 0.045], c, e },
-    { g: cyl(0.46, 0.5, 0.8, 12), p: [-3.56, 0.3, 0], c: k, e }, { g: cyl(0.46, 0.5, 0.8, 12), p: [3.56, 0.3, 0], c: k, e },
-    { g: box(8, 0.42, 0.4), p: [0, 5.5, 0], c, e }, { g: box(9.2, 0.45, 0.6), p: [0, 7, 0], c, e }, { g: box(4.8, 0.34, 0.8), p: [-2.45, 7.5, 0], r: [0, 0, -0.07], c: k, e: e * 0.8 }, { g: box(4.8, 0.34, 0.8), p: [2.45, 7.5, 0], r: [0, 0, 0.07], c: k, e: e * 0.8 }, { g: box(0.7, 1.1, 0.3), p: [0, 6.25, 0], c: k, e },
-  ].map((q) => ({ ...q, p: q.p.map((v) => v * s), s: s })));
-}
-function lantern(neon) {
-  const st = neon ? '#4a3aa0' : '#b9b3bd', em = neon ? '#5ff4ff' : '#ffe08a';
-  return merge([{ g: cyl(0.4, 0.5, 0.3, 6), p: [0, 0.15, 0], c: st }, { g: cyl(0.16, 0.2, 1.1, 8), p: [0, 0.8, 0], c: st }, { g: cyl(0.42, 0.3, 0.2, 6), p: [0, 1.4, 0], c: st }, { g: cyl(0.26, 0.26, 0.45, 6), p: [0, 1.7, 0], c: em, e: 1 }, { g: cyl(0.06, 0.62, 0.4, 6), p: [0, 2.1, 0], c: st }, { g: new THREE.SphereGeometry(0.1, 8, 6), p: [0, 2.35, 0], c: st }]);
-}
-function bridge(L = 13) {
-  const P = [], n = 14; for (let i = 0; i < n; i++) { const t = i / (n - 1) - 0.5, y = 1.5 * Math.cos(t * Math.PI); P.push({ g: box(3, 0.22, L / n + 0.1), p: [0, y, t * L], r: [Math.sin(t * Math.PI) * 0.36, 0, 0], c: '#c98a5c' }); for (const s of [-1, 1]) { P.push({ g: box(0.16, 0.16, L / n + 0.14), p: [s * 1.5, y + 1, t * L], r: [Math.sin(t * Math.PI) * 0.36, 0, 0], c: '#e8483f' }); if (i % 3 === 0) P.push({ g: box(0.2, 1.3, 0.2), p: [s * 1.5, y + 0.5, t * L], c: '#e8483f' }); } } return merge(P);
-}
-function lighthouse() {
-  const P = []; for (let i = 0; i < 5; i++) P.push({ g: cyl(2.2 - i * 0.25, 2.45 - i * 0.25, 3, 18), p: [0, 1.5 + i * 3, 0], c: i % 2 ? '#ff5a50' : '#fff7ea' });
-  P.push({ g: cyl(1.9, 1.9, 0.35, 18), p: [0, 15.1, 0], c: '#3a3f5c' }, { g: cyl(0.95, 0.95, 1.9, 12), p: [0, 16.2, 0], c: '#fff3a8', e: 1 }, { g: new THREE.ConeGeometry(1.5, 1.5, 18), p: [0, 17.9, 0], c: '#ff5a50' }, { g: box(4, 2.6, 3.4), p: [3.2, 1.3, 0.6], c: '#fff7ea' }, { g: new THREE.ConeGeometry(3.4, 1.6, 4), p: [3.2, 3.3, 0.6], r: [0, 0.785, 0], c: '#3f6fb0' }); return merge(P);
-}
-function shrine(neon) {
-  const w = neon ? '#3b2a8c' : '#fff1de', rd = neon ? '#ff4fd8' : '#e8483f', rf = neon ? '#22166a' : '#4b5a86', e = neon ? 1 : 0, P = [];
-  P.push({ g: box(15, 1, 10), p: [0, 0.4, 0], c: neon ? '#2c1f74' : '#b9b3bd' });
-  for (let i = 0; i < 2; i++) { const y = 1 + i * 5.4, k = 1 - i * 0.3; P.push({ g: box(10 * k, 4, 6 * k), p: [0, y + 2, 0], c: w }); for (let j = -2; j <= 2; j++) P.push({ g: cyl(0.2, 0.2, 4, 8), p: [j * 2.6 * k, y + 2, 3.5 * k], c: rd, e }); if (neon) for (let j = -1; j <= 1; j++) P.push({ g: box(1.6 * k, 2, 0.1), p: [j * 3 * k, y + 2, 3.05 * k], c: '#ffe14f', e: 1 }); else for (let j = -1; j <= 1; j++) P.push({ g: box(1.6 * k, 2.2, 0.1), p: [j * 3 * k, y + 1.8, 3.05 * k], c: '#8a5a48' });
-    const rg = new THREE.CylinderGeometry(3.2, 9.4 * k, 2.2, 4, 3), p = rg.attributes.position; for (let q = 0; q < p.count; q++) { const yy = p.getY(q), t = (1.1 - yy) / 2.2; p.setY(q, yy + t * t * 0.7 * (Math.abs(p.getX(q)) > 0.1 && Math.abs(p.getZ(q)) > 0.1 ? 1 : 0)); } rg.computeVertexNormals(); P.push({ g: rg, p: [0, y + 4.9, 0], r: [0, 0.785, 0], s: [1, 1, 0.8], c: rf }); if (neon) P.push({ g: box(12.6 * k, 0.16, 0.16), p: [0, y + 4, 5.2 * k], c: '#3df6ff', e: 1 }); }
-  P.push({ g: box(6.4, 0.5, 0.7), p: [0, 12.6, 0], c: rd, e }); return merge(P);
-}
-function rockGeo(s) { const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + 0.3 * noise(p.getX(i) * 2 + s, p.getY(i) * 2 + p.getZ(i) * 3); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.7, p.getZ(i) * k); } g.computeVertexNormals(); return g; }
 
 // ---------- hole scene ----------
 export class HoleScene {
@@ -211,18 +151,18 @@ export class HoleScene {
     P.needsUpdate = true; this.normals(rc);
   }
   buildWater() {
-    const T = this.T, sea = this.W.hole.id === 'cliff', w = sea ? 1500 : (T.nx - 1) * CELL, h = sea ? 1500 : (T.nz - 1) * CELL;
+    const T = this.T, sea = !!this.W.hole.land, w = sea ? 1500 : (T.nx - 1) * CELL, h = sea ? 1500 : (T.nz - 1) * CELL;
     const g = new THREE.PlaneGeometry(w, h, sea ? 110 : 1, sea ? 110 : 1); g.rotateX(-Math.PI / 2);
     this.wmat = waterMat(T, this.th, this.tu.uSdf.value, sea); const m = this.add(new THREE.Mesh(g, this.wmat)); m.position.set(T.x0 + ((T.nx - 1) * CELL) / 2, T.level, T.z0 + ((T.nz - 1) * CELL) / 2); m.renderOrder = 1; this.rp = 0;
   }
   ripple(x, z) { this.wmat.uniforms.uRp.value[this.rp++ % 4].set(x, z, U.uTime.value, 0); }
   buildOuter() { // rolling hills beyond the playfield so the edge never shows
-    if (this.W.hole.id === 'cliff') return; const T = this.T, th = this.th, C = 16, R = 420, cx = T.x0 + (T.nx * CELL) / 2, cz = T.z0 + (T.nz * CELL) / 2, hx = (T.nx * CELL) / 2, hz = (T.nz * CELL) / 2;
+    if (this.W.hole.land) return; const T = this.T, th = this.th, C = 16, R = 420, cx = T.x0 + (T.nx * CELL) / 2, cz = T.z0 + (T.nz * CELL) / 2, hx = (T.nx * CELL) / 2, hz = (T.nz * CELL) / 2;
     const nx = Math.ceil((hx + R) * 2 / C), nz = Math.ceil((hz + R) * 2 / C), g = new THREE.PlaneGeometry(nx * C, nz * C, nx, nz); g.rotateX(-Math.PI / 2); const p = g.attributes.position;
     const at = (x, z) => { const qx = clamp(x, cx - hx + 3, cx + hx - 5), qz = clamp(z, cz - hz + 3, cz + hz - 5), o = hyp(x - qx, z - qz); let h = T.height(qx, qz); if (h < T.level + 1) h = T.level + 1.2; return [o, h + smooth(0, 130, o) * (20 + 24 * fbm(x * 0.012, z * 0.012)) - 0.4]; };
     for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, z = p.getZ(i) + cz, [o, h] = at(x, z); p.setXYZ(i, x, o < 0.01 ? T.height(x, z) - 9 : h, z); }
     g.computeVertexNormals(); const m = this.add(new THREE.Mesh(g, toon({ color: th.rough[1], dapple: 1, rim: 0 }))); m.frustumCulled = false;
-    const kinds = th.neon ? ['neon', 'neon2'] : ['sakura', 'pine'], r = this.r;
+    const kinds = th.outer, r = this.r;
     for (const k of kinds) { const n = 260, im = new THREE.InstancedMesh(tg(k, false), toon({ vc: 1, dapple: 1, rim: 0.1 }), n); for (let i = 0; i < n; i++) { let x, z; do { x = cx + (r() * 2 - 1) * (hx + 170); z = cz + (r() * 2 - 1) * (hz + 170); } while (Math.abs(x - cx) < hx + 2 && Math.abs(z - cz) < hz + 2); setInst(im, i, x, at(x, z)[1] - 0.5, z, r() * 6, r.range(1.2, 2.1)); } im.frustumCulled = false; this.add(im); }
   }
   buildTrees() {
@@ -232,22 +172,22 @@ export class HoleScene {
     this.treeInk = ink({ sway: 1, w: 1.7, max: 0.09, color: this.th.ink });
     for (const k in by) { const list = by[k], kind = k.split('|')[0], hi = mk(kind, true, list), lo = mk(kind, false, list), o = new THREE.InstancedMesh(tg(kind, true), this.treeInk, list.length); o.instanceMatrix = hi.instanceMatrix; o.computeBoundingSphere(); this.add(hi); this.add(lo); this.add(o); this.lods.push({ hi, lo, o, c: hi.boundingSphere.center }); }
     // dynamic overgrowth pool
-    const dk = (this.dk = this.W.hole.id === 'neon' ? 'neon' : 'sakura'); this.dynT = new THREE.InstancedMesh(tg(dk, true), toon({ vc: 1, sway: 1, dapple: 1 }), 24); this.dynO = new THREE.InstancedMesh(tg(dk, true), this.treeInk, 24); this.dynO.instanceMatrix = this.dynT.instanceMatrix; this.dynT.frustumCulled = this.dynO.frustumCulled = false; this.dynT.count = this.dynO.count = 0; this.add(this.dynT); this.add(this.dynO);
+    const dk = this.W.hole.grow; this.dynT = new THREE.InstancedMesh(tg(dk, true), toon({ vc: 1, sway: 1, dapple: 1 }), 24); this.dynO = new THREE.InstancedMesh(tg(dk, true), this.treeInk, 24); this.dynO.instanceMatrix = this.dynT.instanceMatrix; this.dynT.frustumCulled = this.dynO.frustumCulled = false; this.dynT.count = this.dynO.count = 0; this.add(this.dynT); this.add(this.dynO);
   }
   buildTufts() {
-    const T = this.T, r = this.r, neon = this.th.neon, g = new THREE.BufferGeometry(), P = [], N = [];
+    const T = this.T, r = this.r, g = new THREE.BufferGeometry(), P = [], N = [];
     for (let i = 0; i < 5; i++) { const a = i * 1.257, x = Math.cos(a) * 0.12, z = Math.sin(a) * 0.12, dx = -Math.sin(a) * 0.045, dz = Math.cos(a) * 0.045, h = 0.34 + (i % 3) * 0.12; P.push(x - dx, 0, z - dz, x + dx, 0, z + dz, x * 2.6, h, z * 2.6); for (let j = 0; j < 3; j++) N.push(0.1, 0.95, 0.1); }
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(30), 2));
     const list = []; for (let i = 0; i < 26000 && list.length < 5200; i++) { const x = r.range(T.x0 + 2, T.x0 + T.nx * CELL - 3), z = r.range(T.z0 + 2, T.z0 + T.nz * CELL - 3), f = T.bilinear(T.fair, x, z), gg = T.bilinear(T.green, x, z); if (f < 0.6 || gg < 2.4 || f > 46 || T.bilinear(T.sand, x, z) < 0.6 || T.bilinear(T.water, x, z) < 1.8) continue; list.push([x, z]); }
-    const m = new THREE.InstancedMesh(g, toon({ side: THREE.DoubleSide, rim: 0 }), list.length), c1 = col(this.th.rough[0]), c2 = col(this.th.fair[1]); const c = new THREE.Color(), fl = neon ? ['#ff6fe0', '#5ff4ff'] : this.W.hole.id === 'cliff' ? ['#ffffff', '#ffe27a'] : ['#ffffff', '#ff9cc6', '#ffe27a'];
+    const m = new THREE.InstancedMesh(g, toon({ side: THREE.DoubleSide, rim: 0 }), list.length), c1 = col(this.th.rough[0]), c2 = col(this.th.fair[1]); const c = new THREE.Color(), fl = this.th.fl;
     list.forEach(([x, z], i) => { setInst(m, i, x, T.height(x, z) - 0.03, z, r() * 6, r.range(0.8, 1.7)); m.setColorAt(i, r() < 0.07 ? c.set(r.pick(fl)) : c.copy(c1).lerp(c2, r() * 0.7)); }); m.frustumCulled = false; this.tufts = this.add(m);
   }
   prop(geo, x, z, rot = 0, s = 1, dy = 0, w = 2.2) { const m = inked(geo, toon({ vc: 1, rim: 0.4 }), w, 0.09, this.th.ink); m.position.set(x, this.gy(x, z) + dy, z); m.rotation.y = rot; m.scale.setScalar(s); return this.add(m); }
   buildProps() {
     const id = this.W.hole.id, T = this.T, r = this.r, neon = !!this.th.neon;
     // tee markers
-    for (const s of [-1, 1]) this.prop(merge([{ g: new THREE.SphereGeometry(0.16, 12, 8), p: [0, 0.14, 0], c: neon ? '#3df6ff' : '#ff5a6e', e: neon }]), s * 2.6, -1.2);
-    const rocks = (n, pred) => { const g = merge([{ g: rockGeo(id.length), c: this.th.rock[0], c2: this.th.rock[1] }]), L = []; for (let i = 0; i < 4000 && L.length < n; i++) { const x = r.range(T.x0 + 5, T.x0 + T.nx * CELL - 5), z = r.range(T.z0 + 5, T.z0 + T.nz * CELL - 5); if (pred(x, z)) L.push([x, z]); } if (!L.length) return; const m = new THREE.InstancedMesh(g, toon({ vc: 1, rim: 0.42 }), L.length), o = new THREE.InstancedMesh(g, ink({ w: 2, max: 0.08, color: this.th.ink }), L.length); L.forEach(([x, z], i) => setInst(m, i, x, Math.max(T.height(x, z), T.level - 0.2), z, r() * 6, r.range(0.35, id === 'cliff' ? 2.6 : 1.1))); o.instanceMatrix = m.instanceMatrix; m.frustumCulled = o.frustumCulled = false; this.add(m); this.add(o); };
+    for (const s of [-1, 1]) this.prop(merge([{ g: new THREE.SphereGeometry(0.16, 12, 8), p: [0, 0.14, 0], c: this.th.tee, e: neon }]), s * 2.6, -1.2);
+    const rocks = (n, pred, big = 1.1) => { const g = merge([{ g: rockGeo(id.length), c: this.th.rock[0], c2: this.th.rock[1] }]), L = []; for (let i = 0; i < 4000 && L.length < n; i++) { const x = r.range(T.x0 + 5, T.x0 + T.nx * CELL - 5), z = r.range(T.z0 + 5, T.z0 + T.nz * CELL - 5); if (pred(x, z)) L.push([x, z]); } if (!L.length) return; const m = new THREE.InstancedMesh(g, toon({ vc: 1, rim: 0.42 }), L.length), o = new THREE.InstancedMesh(g, ink({ w: 2, max: 0.08, color: this.th.ink }), L.length); L.forEach(([x, z], i) => setInst(m, i, x, Math.max(T.height(x, z), T.level - 0.2), z, r() * 6, r.range(0.35, id === 'cliff' ? 2.6 : big))); o.instanceMatrix = m.instanceMatrix; m.frustumCulled = o.frustumCulled = false; this.add(m); this.add(o); };
     if (id === 'sakura') {
       this.prop(torii(false), 0, -72, 0, 1.25); this.prop(torii(false), -9, -352, 0, 1.1);
       const bz = -T.fairCurve.reduce((b, p) => (Math.abs(p[1] - 270) < Math.abs(b[1] - 270) ? p : b))[1]; const b = this.add(inked(bridge(13), toon({ vc: 1 }), 2, 0.07, this.th.ink)); b.position.set(-1, T.level + 0.7, bz + 1);
@@ -259,13 +199,52 @@ export class HoleScene {
       const lh = this.prop(lighthouse(), 66, -207, 0.4, 1.0); this.beam(lh); this.prop(torii(false), 58, -96, 0.5, 0.8); this.prop(torii(false), 2, 24, 0, 1.0); for (const [x, d] of [[-6, -6], [6, -6], [22, 162], [-4, 170]]) this.prop(lantern(false), x, -d);
       rocks(70, (x, z) => { const w = T.bilinear(T.water, x, z); return w > 0.4 && w < 3 && !(Math.abs(x) < 16 && z < 30 && z > -40); });
       this.gulls();
-    } else {
+    } else if (id === 'neon') {
       const tg_ = torii(true); for (const d of [66, 128, 190, 305, 352, 398]) { const p = T.fairCurve.reduce((b, q) => (Math.abs(q[1] - d) < Math.abs(b[1] - d) ? q : b)); this.prop(tg_, p[0], -d, 0, d < 100 ? 1.5 : 2.6); }
       this.prop(shrine(true), 9, -496, 0, 1.5); const L = lantern(true); for (let i = 0; i < 26; i++) { const p = T.fairCurve[Math.floor((i / 26) * T.fairCurve.length)], s = i % 2 ? 1 : -1, x = p[0] + s * (p[2] + 4.5); if (T.bilinear(T.water, x, -p[1]) > 2 && T.bilinear(T.sand, x, -p[1]) > 2) this.prop(L, x, -p[1], 0, 1.3); } for (const s of [-1, 1]) { this.prop(L, s * 7, -3); this.prop(L, 8 + s * 18, -468, 0, 1.4); }
       rocks(30, (x, z) => { const w = T.bilinear(T.water, x, z); return w > -0.4 && w < 1.5; }); this.holo();
-    }
+    } else this[id](rocks);
   }
-  lilies(n) { const T = this.T, r = this.r, g = merge([{ g: new THREE.CircleGeometry(0.7, 14, 0.3, 5.7), r: [-Math.PI / 2, 0, 0], c: '#5fc46a' }]), L = []; for (let i = 0; i < 9000 && L.length < n; i++) { const x = r.range(34, 84), z = -r.range(140, 215); if (T.bilinear(T.water, x, z) < -2.5) L.push([x, z]); } const m = new THREE.InstancedMesh(g, toon({ vc: 1, side: THREE.DoubleSide }), L.length); L.forEach(([x, z], i) => setInst(m, i, x, T.level + 0.06, z, r() * 6, r.range(0.7, 1.6))); m.frustumCulled = false; m.renderOrder = 2; this.add(m); }
+  // ---- landmarks for holes 4 to 9 ----
+  road(d) { return this.T.fairCurve.reduce((b, p) => (Math.abs(p[1] - d) < Math.abs(b[1] - d) ? p : b)); } // centre of the fairway, d metres out
+  shore(a, b) { const T = this.T; return (x, z) => { const w = T.bilinear(T.water, x, z); return w > a && w < b; }; }
+  lamps(at, geo, s = 1) { for (const [x, d] of at) this.prop(geo, x, -d, 0, s); }
+  scatter(geo, list, y, size, o = {}) { // instanced, optionally bobbing
+    if (!list.length) return; const m = new THREE.InstancedMesh(geo, toon({ vc: 1, rim: 0.4 }), list.length), k = new THREE.InstancedMesh(geo, ink({ w: 1.8, max: 0.07, color: this.th.ink }), list.length); list.forEach(([x, z], i) => setInst(m, i, x, y(x, z), z, this.r() * 6, this.r.range(...size))); k.instanceMatrix = m.instanceMatrix; m.frustumCulled = k.frustumCulled = false; m.renderOrder = k.renderOrder = 2; this.add(m); this.add(k);
+    if (o.bob) this.anim.push((t) => { m.position.y = k.position.y = Math.sin(t * o.speed) * o.bob; });
+  }
+  wet(n, depth, gap, ok = () => true) { const T = this.T, r = this.r, L = []; for (let i = 0; i < 9000 && L.length < n; i++) { const x = r.range(T.x0 + 5, T.x0 + T.nx * CELL - 5), z = r.range(T.z0 + 5, T.z0 + T.nz * CELL - 5); if (T.bilinear(T.water, x, z) < -depth && ok(x, z) && L.every((q) => hyp(q[0] - x, q[1] - z) > gap)) L.push([x, z]); } return L; }
+  maple(rocks) {
+    const [ax, ad] = this.road(228), [bx, bd] = this.road(274), a = this.gy(ax, -ad), b = this.gy(bx, -bd), L = hyp(bx - ax, bd - ad, b - a), g = this.add(inked(ropeBridge(L, L * 0.07), toon({ vc: 1, rim: 0.4 }), 2, 0.07, this.th.ink)); // hung bank to bank
+    g.position.set((ax + bx) / 2, (a + b) / 2 + 0.35, -(ad + bd) / 2); g.rotation.order = 'YXZ'; g.rotation.y = -Math.atan2(bx - ax, bd - ad); g.rotation.x = Math.atan2(b - a, hyp(bx - ax, bd - ad));
+    this.prop(pagoda(), 52, -356, -0.35, 1.25); this.prop(torii(false), 0, -64, 0, 1.25); this.lamps([[-7, 3], [7, 3], [21, 330], [52, 326], [-10, 214], [6, 212]], lantern(false)); rocks(80, this.shore(-0.4, 7), 1.9);
+  }
+  marsh(rocks) {
+    const T = this.T, pond = (x, z) => x > -14 && z > -300 && z < -95; this.prop(toad(), 40, -346, -0.45, 1.3);
+    this.scatter(lotus(), this.wet(11, 5, 15, pond), () => T.level - 0.02, [0.9, 1.7]); this.scatter(floatLantern(), this.wet(30, 2.2, 7), () => T.level + 0.02, [0.8, 1.25], { bob: 0.05, speed: 1.4 }); this.lilies(60, -86, 70, 95, 366);
+    const L = lantern(false, ['#6f7f86', '#ffd45e']); for (let i = 0; i < 16; i++) { const p = T.fairCurve[Math.floor((i / 16) * T.fairCurve.length)], x = p[0] - p[2] - 3.4; if (T.bilinear(T.water, x, -p[1]) > 2 && T.bilinear(T.sand, x, -p[1]) > 1.5) this.prop(L, x, -p[1], 0, 1.35); } this.lamps([[-6, 3], [6, 3], [2, 338], [31, 330]], L, 1.2);
+    this.prop(torii(false, 1, ['#c8483f', '#22303a', 0]), 29, -240, 0.12, 1.05); rocks(46, this.shore(-0.3, 1.5));
+  }
+  frost(rocks) {
+    const T = this.T; this.prop(bellTower(), -2, -200, 0, 1.35); this.prop(snowman(), 7.5, 4, -0.7, 0.95); this.prop(torii(false), -30, -108, 0.5, 1.1); this.lamps([[-6.5, 2], [-20, 160], [9, 178]], lantern(false, ['#9fb0d0', '#ffe08a']), 1.1);
+    const floe = merge([{ g: cyl(1.5, 1.35, 0.26, 7), c: '#ffffff', c2: '#b9defa' }]); this.scatter(floe, this.wet(34, 1.6, 4.2), () => T.level + 0.03, [0.5, 1.35], { bob: 0.03, speed: 1 }); this.scatter(treeGeo('icicle', true), this.wet(5, 5, 13), () => T.level - 0.6, [0.6, 1]); rocks(40, this.shore(0.2, 3), 1.6);
+  }
+  dune(rocks) {
+    const [ax, ad] = this.road(118); this.prop(sandArch(), ax, -ad, 0, 1.25); this.prop(sandFox(), 22, -384, -0.55, 1.5); const C = [column(3), column(5), column(2)]; [[-24, 300], [9, 300], [-27, 316], [6, 318], [-36, 372], [-30, 382], [-7, 4], [7, 4]].forEach(([x, d], i) => this.prop(C[i > 5 ? 2 : i % 3], x, -d, i, i > 5 ? 0.62 : 0.95));
+    const r = this.r, T = this.T, P = []; for (let i = 0; i < 400 && P.length < 9; i++) { const a = r() * TAU, x = 61 + Math.cos(a) * r.range(12, 24), z = -181 + Math.sin(a) * r.range(12, 24); if (T.bilinear(T.water, x, z) > 2 && P.every((q) => hyp(q[0] - x, q[1] - z) > 5)) P.push([x, z]); } this.scatter(treeGeo('palm', true), P, (x, z) => this.gy(x, z), [0.8, 1.2]); rocks(50, (x, z) => T.bilinear(T.fair, x, z) > 6 && T.bilinear(T.green, x, z) > 8 && T.bilinear(T.water, x, z) > 2, 2.1);
+  }
+  ember(rocks) {
+    const T = this.T, [ax, ad] = this.road(96); this.prop(oniGate(), ax, -ad, 0, 1.35); this.prop(oniGate(), -12, -392, 0, 1.5); this.lamps([[-7, 3], [7, 3], [-27, 350], [2, 376]], lantern(false, ['#5a4660', '#ff9a3c']), 1.15);
+    const L = [], r = this.r; for (let i = 0; i < 3000 && L.length < 16; i++) { const x = r.range(-96, 98), z = -r.range(30, 420), f = Math.min(T.bilinear(T.fair, x, z), T.bilinear(T.green, x, z)); if (f > 14 && f < 60 && T.bilinear(T.water, x, z) > 6) L.push([x, z]); } this.scatter(vent(), L, (x, z) => this.gy(x, z) - 0.2, [0.9, 2.2]);
+    this.scatter(treeGeo('obsidian', true), this.wet(9, 2.6, 16), () => T.level - 1.2, [0.55, 0.95]); rocks(90, this.shore(-0.3, 4), 1.9);
+  }
+  crown(rocks) {
+    const T = this.T, gold = torii(false, 1, ['#ffd45e', '#8f7fe0', 0.25]), L = lantern(false, ['#cdbdf0', '#fff3b0']); this.prop(starGate(), 2, -497, 0, 1.7); for (const d of [146, 234, 314, 397]) { const p = this.road(d); this.prop(gold, p[0], -d, 0, 2.1); } this.prop(gold, -37, -394, 0, 1.3); this.prop(gold, 0, 22, 0, 1);
+    this.lamps([[-7, 3], [7, 3], [-14, 478], [18, 482], [-12, 462], [16, 458]], L, 1.2);
+    [[-52, 250, 30, 1.7], [58, 120, 34, 1.5], [70, 330, 46, 2.3], [-66, 340, 40, 1.9], [-50, 60, 26, 1.1], [44, 440, 48, 1.4], [-58, 452, 50, 2.2], [98, 232, 52, 2.6], [-104, 190, 56, 2.7]].forEach(([x, d, y, s], i) => { const m = this.add(inked(this['isle' + (i % 3)] ||= skyIsle(i % 3, i % 3 !== 1), toon({ vc: 1, rim: 0.4 }), 1.8, 0.12, this.th.ink)); m.scale.setScalar(s); m.position.set(x, y, -d); m.rotation.y = i; this.anim.push((t) => { m.position.y = y + Math.sin(t * 0.35 + i * 1.3) * 1.2; m.visible = !this.camP || m.position.distanceTo(this.camP) > 9 * s; }); });
+    const r = this.r, P = []; for (let i = 0; i < 4000 && P.length < 58; i++) { const x = r.range(-112, 112), z = -r.range(-30, 530), w = -T.bilinear(T.water, x, z); if (w > 5 && w < 34 && P.every((q) => hyp(q[0] - x, q[1] - z) > 15)) P.push([x, z]); } for (let i = 0; i < 2; i++) this.scatter(cloudPuff(i * 5), P.filter((_, k) => k % 2 === i), () => T.level + 0.5, [1.3, 3], { bob: 0.35, speed: 0.5 + i * 0.2 }); rocks(40, this.shore(0.5, 3), 1.5);
+  }
+  lilies(n, x0 = 34, x1 = 84, d0 = 140, d1 = 215) { const T = this.T, r = this.r, g = merge([{ g: new THREE.CircleGeometry(0.7, 14, 0.3, 5.7), r: [-Math.PI / 2, 0, 0], c: '#5fc46a' }]), L = []; for (let i = 0; i < 9000 && L.length < n; i++) { const x = r.range(x0, x1), z = -r.range(d0, d1); if (T.bilinear(T.water, x, z) < -2.5) L.push([x, z]); } const m = new THREE.InstancedMesh(g, toon({ vc: 1, side: THREE.DoubleSide }), L.length); L.forEach(([x, z], i) => setInst(m, i, x, T.level + 0.06, z, r() * 6, r.range(0.7, 1.6))); m.frustumCulled = false; m.renderOrder = 2; this.add(m); }
   koi() { const g = merge([{ g: new THREE.SphereGeometry(0.4, 10, 6), s: [0.45, 0.25, 1.4], c: '#ff7a3c' }, { g: new THREE.SphereGeometry(0.2, 8, 6), p: [0, 0.05, 0.25], s: [0.7, 0.4, 1], c: '#fff' }, { g: new THREE.ConeGeometry(0.22, 0.5, 5), p: [0, 0, -0.7], r: [1.57, 0, 0], s: [1, 1, 0.3], c: '#ffb07a' }]); for (let i = 0; i < 6; i++) { const m = this.add(new THREE.Mesh(g, toon({ vc: 1 }))); m.renderOrder = 2; const R = 4 + i * 1.7, o = i * 1.3; this.anim.push((t) => { const a = t * 0.25 * (i % 2 ? 1 : -1) + o; m.position.set(58 + Math.cos(a) * R, this.T.level + 0.02, -180 + Math.sin(a) * R * 1.2); m.rotation.y = -a + (i % 2 ? 0 : Math.PI) + Math.sin(t * 4 + i) * 0.15; }); } }
   beam(lh) { const g = new THREE.ConeGeometry(7, 70, 20, 1, true); g.translate(0, -35, 0); g.rotateZ(Math.PI / 2); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#fff3b0', transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); m.position.y = 16.2; m.renderOrder = 4; lh.add(m); this.anim.push((t) => { m.rotation.y = t * 0.6; }); }
   gulls() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.25, 0, 0, -0.25, 1.1, 0.25, 0, 0, 0, 0.25, -1.1, 0.25, 0, 0, 0, -0.25], 3)); for (let i = 0; i < 9; i++) { const m = this.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#fff', side: THREE.DoubleSide }))), R = 22 + i * 7, o = i * 2.1; m.scale.setScalar(1.3); this.anim.push((t) => { const a = t * 0.18 + o; m.position.set(30 + Math.cos(a) * R, 30 + (i % 4) * 4 + Math.sin(t + i) * 2, -85 + Math.sin(a) * R); m.rotation.y = -a; m.scale.y = 1.3 * Math.sin(t * 5 + i * 2); m.visible = !this.camP || m.position.distanceTo(this.camP) > 30; }); } }

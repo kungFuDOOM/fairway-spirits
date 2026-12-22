@@ -25,6 +25,9 @@ const curveSdf = (c, x, d) => {
 };
 const blobSdf = (bs, x, d, k = 5) => { let m = 1e9; for (const b of bs) m = smin(m, hyp(x - b[0], d - b[1]) - b[2], k); return m; };
 
+// Smooth height profile through [[d, h], ...].
+const profile = (g) => (d) => { if (!g) return 0; if (d <= g[0][0]) return g[0][1]; for (let i = 1; i < g.length; i++) if (d < g[i][0]) return lerp(g[i - 1][1], g[i][1], smooth(g[i - 1][0], g[i][0], d)); return g[g.length - 1][1]; };
+
 export const CELL = 1.5;
 
 export class Terrain {
@@ -45,12 +48,12 @@ export class Terrain {
 
   build() {
     const H = this.hole, fc = sampleCurve(H.fairway), wp = (H.water.paths || []).map((p) => sampleCurve(p));
-    this.fairCurve = fc;
+    this.fairCurve = fc; const f2 = H.fairway2 && sampleCurve(H.fairway2), grade = profile(H.grade), isl = H.water.islands;
     const teeS = (x, d) => Math.max(Math.abs(x - H.tee[0]) - 4.2, Math.abs(d - H.tee[1]) - 5.5) - 0.8;
     const lands = H.land, L = this.level, S = H.seed;
     const hills = (x, d) => { let h = fbm(x * 0.022 + S, d * 0.022) * 2.0 + noise(x * 0.09, d * 0.09 + S) * 0.18; for (const b of H.hills) { const q = ((x - b[0]) ** 2 + (d - b[1]) ** 2) / (b[2] * b[2]); if (q < 6) h += b[3] * Math.exp(-q * 1.6); } return h; };
     const landAt = (x, d) => { let s = 1e9, h = 0; for (const l of lands) { const q = blobSdf(l.blobs, x, d, 9) + noise(x * 0.14 + S, d * 0.14) * 2.2 + noise(x * 0.4, d * 0.4) * 0.8; if (q < s) { s = q; h = l.h; } } return [s, h]; };
-    const pre = (x, d) => (lands ? landAt(x, d)[1] + hills(x, d) * 0.55 : hills(x, d) + 1.1);
+    const pre = (x, d) => (lands ? landAt(x, d)[1] + hills(x, d) * 0.55 : hills(x, d) + 1.1 + grade(d));
     const gc = [H.pin[0], H.pin[1]];
     this.greenH = pre(gc[0], gc[1]) + 0.5;
     this.teeH = pre(0, 0) + 0.7;
@@ -59,6 +62,7 @@ export class Terrain {
       const g = blobSdf(H.green, x, d, 4);
       const t = teeS(x, d);
       let f = curveSdf(fc, x, d) + noise(x * 0.08, d * 0.08) * 1.2;
+      if (f2) f = Math.min(f, curveSdf(f2, x, d) + noise(x * 0.08, d * 0.08) * 1.2);
       f = Math.min(f, t);
       let sd = 1e9; for (const b of H.bunkers) sd = Math.min(sd, blobSdf(b, x, d, 3.5) + noise(x * 0.3, d * 0.3) * 0.5);
       sd = Math.max(sd, 1.2 - g); // never eat the green
@@ -70,10 +74,12 @@ export class Terrain {
       } else {
         if (H.water.blobs) w = blobSdf(H.water.blobs, x, d, 9) + noise(x * 0.12, d * 0.12) * 1.6;
         for (const p of wp) w = Math.min(w, curveSdf(p, x, d) + noise(x * 0.16, d * 0.16) * 0.7);
+        if (isl) w = Math.max(w, -blobSdf(isl, x, d, 6) + noise(x * 0.12, d * 0.12));
         h = hills(x, d) + 1.1;
         h = lerp(h, Math.min(h, 1.0 + h * 0.35), smooth(12, -4, f)); // playable corridor is calmer
         const corridor = Math.min(f, g, t);
         h += smooth(H.ob - 14, H.ob + 45, corridor) * H.rim * (1 + noise(x * 0.03 + 3, d * 0.03) * 0.5);
+        h += grade(d);
         h = lerp(h, L + 0.45, smooth(15, 1.5, w));
         if (w < 1.5) h = L + 0.45 - Math.min(2.6, (1.5 - w) * 0.62);
       }
@@ -123,15 +129,13 @@ export class Terrain {
 // Scatter natural obstacles by hand-tuned rules (deterministic per hole).
 export function plantTrees(T) {
   const H = T.hole, r = rng(H.seed * 977), out = [], B = H.bounds;
-  const kinds = { sakura: ['sakura', 'sakura', 'sakura', 'pine'], cliff: ['pine', 'pine', 'pine2'], neon: ['neon', 'neon2', 'neon', 'bamboo'] }[H.id];
-  const tries = H.id === 'cliff' ? 900 : 2600;
-  const max = H.id === 'cliff' ? 46 : 270;
+  const kinds = H.trees, isles = !!H.land, tries = isles ? 900 : 2600, max = H.treeMax || (isles ? 46 : 270);
   for (let n = 0; n < tries && out.length < max; n++) {
     const x = r.range(B.x0 + 3, B.x1 - 3), d = r.range(B.d0 + 3, B.d1 - 3), z = -d;
     const f = T.bilinear(T.fair, x, z), g = T.bilinear(T.green, x, z), w = T.bilinear(T.water, x, z), s = T.bilinear(T.sand, x, z);
     if (w < 3.5 || s < 4 || g < 11 || f < 8.5) continue;
     if (Math.abs(x) < 9 && d < 90 && d > -22) continue; // clean tee shot corridor
-    if (H.id === 'cliff' && Math.abs(x) < 14 && d > -28 && d < 40) continue;
+    if (isles && Math.abs(x) < 14 && d > -28 && d < 40) continue;
     if (T.height(x, z) < T.level + 0.5) continue;
     const near = Math.min(f, g);
     if (near < 18 && r() < 0.45) continue;
@@ -151,4 +155,16 @@ export const TREE = {
   neon: { R: 3.1, H: 8.2, cy: 6.0, ch: 2.3, tr: 0.3 },
   neon2: { R: 2.3, H: 9.6, cy: 6.4, ch: 3.0, tr: 0.28 },
   bamboo: { R: 1.5, H: 9.5, cy: 6.4, ch: 3.0, tr: 0.5 },
+  maple: { R: 3.4, H: 7.4, cy: 5.3, ch: 2.3, tr: 0.32 },
+  ginkgo: { R: 2.7, H: 9.4, cy: 5.9, ch: 3.4, tr: 0.3 },
+  willow: { R: 3.3, H: 7.0, cy: 4.4, ch: 2.6, tr: 0.36 },
+  moso: { R: 1.5, H: 9.5, cy: 6.4, ch: 3.0, tr: 0.5 },
+  snowpine: { R: 2.3, H: 9.2, cy: 5.2, ch: 3.9, tr: 0.28 },
+  icicle: { R: 1.5, H: 6.6, cy: 3.2, ch: 3.2, tr: 0.7 },
+  palm: { R: 2.8, H: 8.6, cy: 7.6, ch: 1.1, tr: 0.26 },
+  cactus: { R: 1.2, H: 5.0, cy: 2.8, ch: 2.2, tr: 0.42 },
+  char: { R: 2.0, H: 7.2, cy: 5.0, ch: 2.0, tr: 0.34 },
+  obsidian: { R: 1.5, H: 7.4, cy: 3.4, ch: 3.4, tr: 0.8 },
+  astral: { R: 3.4, H: 7.4, cy: 5.3, ch: 2.3, tr: 0.32 },
+  starpine: { R: 2.2, H: 9.6, cy: 5.6, ch: 3.8, tr: 0.28 },
 };

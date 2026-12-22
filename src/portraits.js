@@ -55,8 +55,20 @@ function bigGolfer(mood, L) {
     <path d="M49 72L45 46L63 51L66 23L86 38L103 12L113 35L135 20L134 43L156 42L151 72Q100 50 49 72Z" fill="${L.hair}" ${o}/><path d="M72 48L74 36M96 40L102 26M120 44L128 32" stroke="#fff" stroke-width="4.500" opacity=".4" fill="none" stroke-linecap="round"/>
     <path d="M48 61Q100 41 152 61L153 78Q100 57 47 78Z" fill="${L.cap}" ${o}/><circle cx="100" cy="59" r="6.500" fill="${L.top}"/><path d="M116 44Q110 66 122 82Q124 66 134 54Z" fill="${L.hair}" stroke="${ink}" stroke-width="3" stroke-linejoin="round"/>${brows(L.hair2, mood, 7.5)}${marks(mood)}`;
 }
+// The Course spirit takes on the mood of each hole.
+const FORMS = {
+  sakura: { ink: '#3a1f3f', hair: '#7be08a', hair2: '#3aa86a', skin: '#fff0ea', e: '#ff4f93', e2: '#ffb0d0', a: '#ff8fbf', a2: '#ffd3e4', robe: '#ffffff', orn: 'petal' },
+  storm: { ink: '#1b2140', hair: '#8fd3ff', hair2: '#3f78c9', skin: '#eef3ff', e: '#f3b52a', e2: '#ffe99a', a: '#ffd34d', a2: '#fff3b8', robe: '#2f4c86', orn: 'bolt' },
+  neon: { ink: '#14083a', hair: '#c06bff', hair2: '#5a2ad0', skin: '#f3e4ff', e: '#22e6f0', e2: '#c4ffff', a: '#ff4fd8', a2: '#5ff4ff', robe: '#1d1160', orn: 'neon' },
+  maple: { ink: '#3a1c22', hair: '#ff9a4c', hair2: '#cf4632', skin: '#fff0e2', e: '#d9582a', e2: '#ffd79a', a: '#ff5a3c', a2: '#ffd04a', robe: '#6b2f45', orn: 'petal' },
+  marsh: { ink: '#14263a', hair: '#6fd0b8', hair2: '#2f7a86', skin: '#f2fff2', e: '#e8a92a', e2: '#fff0a0', a: '#ff9fcf', a2: '#ffe0f0', robe: '#1f4a5e', orn: 'petal' },
+  frost: { ink: '#22305a', hair: '#e9f4ff', hair2: '#8fb4e8', skin: '#f7faff', e: '#3f8fe6', e2: '#d6f0ff', a: '#7fd0ff', a2: '#ffffff', robe: '#ffffff', orn: 'bolt' },
+  dune: { ink: '#43202c', hair: '#ffd98a', hair2: '#d9914a', skin: '#ffe2bd', e: '#1fa7a8', e2: '#b8fff2', a: '#27b7b4', a2: '#ffe08a', robe: '#c8504a', orn: 'neon' },
+  ember: { ink: '#1c0a18', hair: '#ff6a32', hair2: '#8f1f2e', skin: '#ffe0cf', e: '#ffb01f', e2: '#fff2a0', a: '#ffc23d', a2: '#ff7a2a', robe: '#2c1626', orn: 'bolt' },
+  crown: { ink: '#2a1d55', hair: '#fff3cf', hair2: '#c3a4f2', skin: '#fff6ee', e: '#8a5cf0', e2: '#ffd6f6', a: '#ffc83d', a2: '#fff0a8', robe: '#5a44c8', orn: 'petal' },
+};
 function spirit(mood, form) {
-  const S = { sakura: { ink: '#3a1f3f', hair: '#7be08a', hair2: '#3aa86a', skin: '#fff0ea', e: '#ff4f93', e2: '#ffb0d0', a: '#ff8fbf', a2: '#ffd3e4', robe: '#ffffff', orn: 'petal' }, storm: { ink: '#1b2140', hair: '#8fd3ff', hair2: '#3f78c9', skin: '#eef3ff', e: '#f3b52a', e2: '#ffe99a', a: '#ffd34d', a2: '#fff3b8', robe: '#2f4c86', orn: 'bolt' }, neon: { ink: '#14083a', hair: '#c06bff', hair2: '#5a2ad0', skin: '#f3e4ff', e: '#22e6f0', e2: '#c4ffff', a: '#ff4fd8', a2: '#5ff4ff', robe: '#1d1160', orn: 'neon' } }[form];
+  const S = FORMS[form];
   const k = S.ink, pw = mood === 'power';
   const flower = (x, y, r, c, c2) => { let s = ''; for (let i = 0; i < 5; i++) { s += `<g transform="translate(${x} ${y}) rotate(${i * 72}) scale(${r})"><path d="M0 0Q-9-8-5-17L0-13L5-17Q9-8 0 0Z" fill="${c}" stroke="${k}" stroke-width="${2 / r}"/></g>`; } return s + `<circle cx="${x}" cy="${y}" r="${3.4 * r}" fill="${c2}"/>`; };
   const horns = S.orn === 'bolt' ? `<path d="M62 46L44 6L58 20L62 2L78 40Z M138 46L156 6L142 20L138 2L122 40Z" fill="${S.a}" stroke="${k}" stroke-width="3.500" stroke-linejoin="round"/>` : S.orn === 'neon' ? `<path d="M56 58L36 8L84 38Z M144 58L164 8L116 38Z" fill="${S.hair2}" stroke="${k}" stroke-width="3.500" stroke-linejoin="round"/><path d="M57 46L47 22L72 38Z M143 46L153 22L128 38Z" fill="${S.a}"/>` : `<path d="M66 44Q52 30 54 8M54 24Q42 20 38 8M134 44Q148 30 146 8M146 24Q158 20 162 8" fill="none" stroke="${k}" stroke-width="10" stroke-linecap="round"/><path d="M66 44Q52 30 54 8M54 24Q42 20 38 8M134 44Q148 30 146 8M146 24Q158 20 162 8" fill="none" stroke="#b98252" stroke-width="5" stroke-linecap="round"/>`;

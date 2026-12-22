@@ -30,7 +30,7 @@ export function judge(W, from, b, club, plan) {
   return { d: -6, tag: 'rough' };
 }
 
-export function playHole(hole, mode, seed) {
+export function playHole(hole, mode, seed, skill = 1) {
   const r = rng(seed), W = new World(hole), sp = new Spirit({ start: 55 });
   let ball = teeBall(W), strokes = 0, comp = 85, pen = 0;
   const cast = (id, plan, phase) => {
@@ -53,7 +53,7 @@ export function playHole(hole, mode, seed) {
     if (mode === 'smart') { if (putting ? cast('warp', plan, 'swing') : cast('gale', plan, 'swing')) rattle = 0.7; }
     run(1.4);
     const from = { x: ball.x, y: ball.y, z: ball.z };
-    launch(ball, W, humanise(W, ball, plan, comp, rattle, 1, r)); strokes++;
+    launch(ball, W, humanise(W, ball, plan, comp, rattle, skill, r)); strokes++;
     let i = 0, did = false;
     while (ball.mode !== 'done') { step(ball, W); if (++i % 4 === 0) { W.update(DT * 4); sp.update(DT * 4); } if (mode === 'smart' && !did && !putting && i === 180) did = cast('bunker', plan, 'air') || (comp < 60 && cast('tempest', plan, 'air')); }
     const j = judge(W, from, ball, plan.shot.club, plan); comp = clamp(comp + j.d, 0, 100);

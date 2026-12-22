@@ -1,12 +1,29 @@
+// Course integrity, ball physics, aiming, AI and scoring rules, no browser needed.
+// node tests/physics.test.mjs [hole ids... | rules]   With no arguments the holes are shared out over a few processes.
 import assert from 'node:assert/strict';
-import { HOLES } from '../src/holes.js';
+import { execFile } from 'node:child_process'; import { fileURLToPath } from 'node:url';
+import { HOLES as ALL, COURSE_PAR } from '../src/holes.js';
+import { TREE } from '../src/terrain.js';
+import { THEMES } from '../src/gfx.js';
+import { treeGeo } from '../src/models.js';
+import { portrait } from '../src/portraits.js';
+import { LINES } from '../src/lines.js';
+import { tuning, pickPower, golferRank, courseRank } from '../src/course.js';
 import { World, POWERS } from '../src/world.js';
 import { simulate, CLUBS, launch, step, makeBall } from '../src/physics.js';
 import { rng } from '../src/util.js';
 import { castPower, planNow, Spirit } from '../src/ai.js';
-import { teeBall } from '../src/turn.js';
+import { teeBall, playHole } from '../src/turn.js';
 import { clearWorld, rangeOf, powerFor, landing, solveSpot, touch, gaugeSpeed, strikePass, canStrike } from '../src/aim.js';
 import { holeCall } from '../src/holeout.js';
+const args = process.argv.slice(2);
+if (!args.length) {
+  const jobs = [['rules'], ...[0, 1, 2, 3].map((k) => ALL.filter((_, i) => i % 4 === k).map((h) => h.id))], res = await Promise.all(jobs.map((j) => new Promise((ok) => execFile(process.execPath, [fileURLToPath(import.meta.url), ...j], (e, out, err) => ok({ e, out, err })))));
+  let sum = 0; for (const r of res) { process.stdout.write(r.out.replace(/^(\d+) passed\n$/m, (_, k) => { sum += +k; return ''; })); process.stderr.write(r.err); }
+  const bad = res.filter((r) => r.e).length; console.log(bad ? `FAILED: ${bad} of ${jobs.length} physics groups` : `${sum} physics tests passed`); process.exit(bad ? 1 : 0);
+}
+for (const a of args) assert.ok(a === 'rules' || ALL.some((h) => h.id === a), `unknown hole "${a}"`);
+const HOLES = ALL.filter((h) => args.includes(h.id));
 let n = 0; const t = (name, f) => { f(); n++; console.log('ok  ' + name); };
 for (const h of HOLES) {
   const W = new World(h), b = teeBall(W), T = W.T;
@@ -52,6 +69,27 @@ for (const h of HOLES) t(`${h.id}: a chosen target spot is reached from the tee 
     assert.equal(powerFor(C, b, s, 999), 1); assert.equal(powerFor(C, b, s, 0), 0.05); assert.ok(landing(C, b, { ...s, power: 0.8 }).d > landing(C, b, { ...s, power: 0.3 }).d);
   }
 });
+for (const h of HOLES) t(`${h.id}: can be finished, without hazards on the green or a pin on a cliff`, () => {
+  const W = new World(h), T = W.T, g = {}; T.grad(T.pin.x, T.pin.z, g, 1.5); assert.ok(Math.hypot(g.x, g.z) < 0.07, 'the cup sits on fair ground');
+  for (let a = 0; a < 6.28; a += 0.3) assert.equal(W.surface(T.pin.x + Math.cos(a) * 5, T.pin.z + Math.sin(a) * 5), 'green');
+  const s = [1, 2, 3].map((q) => playHole(h, 'none', q * 11).strokes); assert.ok(Math.min(...s) <= h.par && Math.max(...s) < h.par + 4, `${h.id}: ${s}`);
+});
+if (args.includes('rules')) {
+t('nine holes, par 36, every one distinct and fully dressed', () => {
+  assert.equal(ALL.length, 9); assert.equal(COURSE_PAR, 36); assert.deepEqual(ALL.map((h) => h.par), [4, 3, 5, 4, 4, 3, 4, 4, 5]);
+  for (const k of ['id', 'name', 'jp', 'seed', 'intro']) assert.equal(new Set(ALL.map((h) => h[k])).size, 9, k); assert.equal(new Set(ALL.map((h) => h.spirit.form)).size, 9);
+  for (const k of ['skyTop', 'fog', 'water']) assert.equal(new Set(ALL.map((h) => String(THEMES[h.id][k]))).size, 9, `${k} differs`);
+  for (const h of ALL) {
+    const th = THEMES[h.id]; assert.ok(h.name.length <= 17, 'fits the HUD plate'); assert.ok(LINES.spirit.greet[h.spirit.form] && LINES.daichi.greet[h.spirit.form], `${h.id} greetings`); assert.ok(portrait('spirit', 'power', h.spirit.form).includes('svg'));
+    for (const k of [...h.trees, h.grow]) { assert.ok(TREE[k], k); for (const v of treeGeo(k, true).attributes.position.array) assert.ok(Number.isFinite(v), k); } for (const k of th.outer || []) assert.ok(TREE[k], k); assert.ok(th.amb.length === 4 && th.map && th.tee && th.fl.length); for (const p of h.favours) assert.ok(POWERS[p], p);
+    const L = Math.hypot(...h.pin), [lo, hi] = { 3: [130, 200], 4: [300, 400], 5: [430, 520] }[h.par]; assert.ok(L > lo && L < hi, `${h.id} is ${L} m for a par ${h.par}`);
+  }
+});
+t('the round gets harder hole by hole, and each hole has its own habits', () => {
+  const a = ALL.map((_, i) => tuning(i)); for (let i = 1; i < 9; i++) for (const k of ['energy', 'regen', 'rate', 'power', 'skill']) assert.ok(a[i][k] > a[i - 1][k], k); assert.ok(a[0].power < 1 && a[8].power > 1 && Math.abs(a[4].skill - 1) < 0.05);
+  const r = rng(3), n = { gale: 0, bunker: 0, growth: 0 }; for (let i = 0; i < 3000; i++) n[pickPower(['gale', 'bunker', 'growth'], ['bunker'], r)]++; assert.ok(n.bunker > n.gale * 2 && n.gale > 200); assert.equal(pickPower([], ['gale']), null); assert.equal(pickPower(['gale'], ['warp'], r), 'gale');
+});
+t('nine-hole ranks', () => { assert.deepEqual([-9, -6, -5, -2, 0, 3, 4, 11, 12].map(golferRank).join(''), 'SSAABBCCD'); assert.deepEqual([[9, 0], [7, 1], [5, 2], [4, 3], [3, 3], [2, 5]].map(([w, l]) => courseRank(w, l)).join(''), 'SSABCD'); });
 t('gauge slows with club and distance, and the strike pass is fair', () => {
   const v = (c, p, m) => gaugeSpeed(touch(c, p, m)); assert.equal(v('driver', 1, 218), 0.95); assert.ok(v('iron', 1, 152) > v('wedge', 1, 88)); assert.ok(v('wedge', 1, 88) > v('wedge', 0.5, 44)); assert.ok(v('wedge', 0.5, 44) >= v('wedge', 0.2, 18)); assert.ok(v('wedge', 0.3, 26) < 0.45 && v('putter', 0.5, 6) < 0.45); assert.ok(v('iron', 0.35, 50) < v('iron', 1, 152) * 0.75);
   for (const [c, l, m] of [['wedge', 0.1, 9], ['wedge', 0.5, 44], ['putter', 0.4, 5], ['driver', 1, 218]]) { const s = strikePass(l, v(c, l, m)); assert.ok(s.hold + l / s.v > 0.7, `${c} ${l}`); }
@@ -65,4 +103,5 @@ t('hole-out callouts match the score and the shot', () => {
 });
 t('club carries hold their order', () => assert.ok(CLUBS.driver.carry > CLUBS.iron.carry && CLUBS.iron.carry > CLUBS.wedge.carry));
 t('spirit energy, cooldowns and rush pricing', () => { const s = new Spirit({ start: 100 }); assert.ok(s.cost('bunker', true) > s.cost('bunker')); s.spend('gale'); assert.ok(!s.can('gale')); s.update(POWERS.gale.cd); assert.ok(s.can('gale')); });
-console.log(`${n} physics tests passed`);
+}
+console.log(`${n} passed`);

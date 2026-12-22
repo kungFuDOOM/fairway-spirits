@@ -1,6 +1,20 @@
 // All sound is synthesised with Web Audio. No files.
 import { clamp } from './util.js';
 const N = (m) => 440 * Math.pow(2, (m - 69) / 12);
+// One tune per hole: tempo, scale, bass roots, lead voice.
+const SCORE = {
+  title: [92, [57, 60, 62, 64, 67, 69, 72, 74, 76], [45, 41, 48, 43], 'triangle'],
+  sakura: [100, [62, 64, 67, 69, 71, 74, 76, 79, 81], [50, 47, 43, 45], 'triangle'],
+  cliff: [112, [57, 58, 62, 64, 65, 69, 70, 74, 76], [45, 46, 41, 38], 'triangle'],
+  neon: [122, [57, 60, 62, 63, 67, 69, 72, 75, 79], [45, 45, 41, 43], 'square'],
+  maple: [88, [57, 60, 62, 64, 67, 69, 72, 74, 79], [45, 43, 41, 40], 'triangle'],
+  marsh: [80, [60, 62, 65, 67, 70, 72, 74, 77, 79], [48, 46, 41, 43], 'triangle'],
+  frost: [96, [64, 66, 69, 71, 73, 76, 78, 81, 83], [45, 40, 42, 38], 'triangle'],
+  dune: [108, [57, 58, 61, 62, 64, 69, 70, 73, 76], [45, 46, 45, 43], 'triangle'],
+  ember: [128, [52, 55, 57, 58, 60, 64, 67, 69, 70], [40, 40, 43, 41], 'square'],
+  crown: [132, [60, 62, 64, 67, 69, 72, 74, 76, 79, 84], [48, 43, 45, 41], 'triangle'],
+};
+const PULSE = { neon: 1, ember: 1 }; // driving saw bass
 class Audio {
   constructor() { this.muted = false; this.music = true; try { this.muted = localStorage.getItem('fs-mute') === '1'; this.music = localStorage.getItem('fs-music') !== '0'; } catch { /* storage blocked */ } this.theme = 'title'; this.step = 0; }
   unlock() {
@@ -50,6 +64,7 @@ class Audio {
       case 'bounce': T(230 * r, 0.09, { to: 110, v: 0.35 * k }); Z(0.05, { f: 900, v: 0.2 * k }); break;
       case 'sand': Z(0.28, { f: 1500, to: 420, q: 0.6, v: 0.6 }); T(110, 0.18, { to: 45, v: 0.5 }); break;
       case 'splash': Z(0.55, { f: 1800, to: 380, q: 0.6, v: 0.65, rev: 1 }); for (let i = 0; i < 6; i++) T(500 + Math.random() * 900, 0.09, { to: 1500, v: 0.1, at: 0.12 + i * 0.07 }); break;
+      case 'sizzle': Z(1.1, { f: 5200, to: 1500, q: 0.5, v: 0.5, rev: 1 }); Z(0.4, { f: 300, to: 90, q: 0.7, v: 0.6 }); T(140, 0.4, { to: 46, v: 0.4 }); break;
       case 'tree': for (let i = 0; i < 4; i++) Z(0.09, { f: 2400 + Math.random() * 2200, v: 0.3, at: i * 0.045 }); T(320, 0.07, { type: 'square', to: 150, v: 0.12 }); break;
       case 'pin': T(1900, 0.5, { type: 'triangle', v: 0.3, rev: 1 }); T(2850, 0.35, { v: 0.15, rev: 1 }); break;
       case 'cup': [0, 0.085, 0.155, 0.21, 0.255, 0.29].forEach((a, i) => { const q = 1 - i * 0.14, f = (i % 2 ? 1720 : 2080) * r; T(f, 0.09, { type: 'triangle', v: 0.24 * q, at: a }); T(f * 1.52, 0.05, { type: 'square', v: 0.045 * q, at: a }); Z(0.02, { f: 3400, q: 1.6, v: 0.34 * q, at: a }); T(520 - i * 30, 0.05, { type: 'triangle', v: 0.16 * q, at: a }); }); T(190, 0.2, { to: 88, v: 0.5, at: 0.33 }); if (k > 1) T(96, 0.5, { to: 34, v: 0.16 * k }); break;
@@ -74,15 +89,15 @@ class Audio {
   // Generative score: plucked pentatonic lead over a soft bass; scale + tempo per theme.
   tick() {
     const c = this.ctx; if (!c || !this.music || this.muted || c.state !== 'running') { if (c) this.next = Math.max(this.next || 0, c.currentTime + 0.05); return; }
-    const TH = { title: [92, [57, 60, 62, 64, 67, 69, 72, 74, 76], [45, 41, 48, 43], 'triangle'], sakura: [100, [62, 64, 67, 69, 71, 74, 76, 79, 81], [50, 47, 43, 45], 'triangle'], cliff: [112, [57, 58, 62, 64, 65, 69, 70, 74, 76], [45, 46, 41, 38], 'triangle'], neon: [122, [57, 60, 62, 63, 67, 69, 72, 75, 79], [45, 45, 41, 43], 'square'] }[this.theme];
-    const [bpm, sc, bass, ty] = TH, st = 60 / bpm / 2;
+    const TH = SCORE[this.theme];
+    const [bpm, sc, bass, ty] = TH, seed = ({ maple: 11, marsh: 14, frost: 17, dune: 19, ember: 23, crown: 29 })[this.theme] || this.theme.length, st = 60 / bpm / 2;
     while (this.next < c.currentTime + 0.25) {
-      const at = Math.max(0, this.next - c.currentTime), s = this.step++, bar = Math.floor(s / 8) % 4, q = s % 8, B = this.mus, h = (n) => { const x = Math.sin(n * 127.1 + this.theme.length * 31) * 43758.5; return x - Math.floor(x); };
+      const at = Math.max(0, this.next - c.currentTime), s = this.step++, bar = Math.floor(s / 8) % 4, q = s % 8, B = this.mus, h = (n) => { const x = Math.sin(n * 127.1 + seed * 31) * 43758.5; return x - Math.floor(x); };
       const phrase = (Math.floor(s / 32) % 4) * 32 + (s % 16);
       if (h(phrase) < (q % 2 ? 0.34 : 0.66)) { const m = sc[Math.floor(h(phrase + 77) * sc.length)]; this.tone(N(m), 0.7, { type: ty, v: ty === 'square' ? 0.09 : 0.26, at, bus: B, rev: 1 }); if (ty === 'triangle') this.tone(N(m + 12), 0.25, { v: 0.08, at, bus: B }); }
-      if (q === 0 || q === 5 || (this.theme === 'neon' && q % 2 === 0)) this.tone(N(bass[bar]), 0.42, { type: this.theme === 'neon' ? 'sawtooth' : 'triangle', v: this.theme === 'neon' ? 0.14 : 0.32, at, bus: B });
-      if (this.theme !== 'title') { if (q === 0 || (q === 4 && this.theme === 'neon')) this.tone(120, 0.14, { to: 45, v: 0.42, at, bus: B }); if (q === 4) this.noise(0.09, { f: 1900, v: 0.18, at, bus: B }); if (q % 2) this.noise(0.03, { f: 7000, v: 0.07, at, bus: B, type: 'highpass' }); }
-      if (q === 0) for (const k of [0, 7, 12, 15 + (this.theme === 'sakura' ? 1 : 0)]) this.tone(N(bass[bar] + 12 + k), st * 8, { v: 0.05, a: 0.3, at, bus: B, rev: 1 });
+      if (q === 0 || q === 5 || (PULSE[this.theme] && q % 2 === 0)) this.tone(N(bass[bar]), 0.42, { type: PULSE[this.theme] ? 'sawtooth' : 'triangle', v: PULSE[this.theme] ? 0.14 : 0.32, at, bus: B });
+      if (this.theme !== 'title') { if (q === 0 || (q === 4 && PULSE[this.theme])) this.tone(120, 0.14, { to: 45, v: 0.42, at, bus: B }); if (q === 4) this.noise(0.09, { f: 1900, v: 0.18, at, bus: B }); if (q % 2) this.noise(0.03, { f: 7000, v: 0.07, at, bus: B, type: 'highpass' }); }
+      if (q === 0) for (const k of [0, 7, 12, 15 + (['sakura', 'frost', 'crown'].includes(this.theme) ? 1 : 0)]) this.tone(N(bass[bar] + 12 + k), st * 8, { v: 0.05, a: 0.3, at, bus: B, rev: 1 });
       this.next += st;
     }
   }

@@ -2,7 +2,23 @@
 
 An original anime golf game about the saying "you're playing against the golf course, not the other player". Pick a golfer, Hana or Daichi, and take on a living Course. Or play the Course, and break Ren, the rival golfer.
 
-Three handcrafted holes: **Sakura Fairway** (par 4), **Cliffside Tempest** (par 3), **Neon Shrine** (par 5).
+## The course
+
+Nine handcrafted holes, par 36. Each has its own art, landmarks, hazards, music and mood of the Course, and the round gets harder as it goes.
+
+| Hole | Name | Par | Yards | What to expect |
+|---|---|---|---|---|
+| 1 | Sakura Fairway | 4 | 352 | Cherry blossom, a gentle stream, a peak on the horizon |
+| 2 | Cliffside Tempest | 3 | 164 | One shot over a stormy sea |
+| 3 | Neon Shrine | 5 | 499 | Night city, two canals, glowing gates |
+| 4 | Maple Ravine | 4 | 354 | Autumn sunset, downhill drive, a deep gorge with a rope bridge before the green |
+| 5 | Lantern Marsh | 4 | 357 | Moonlit wetland: a safe road left, or a bold carry to an island fairway |
+| 6 | Frostbell Pass | 3 | 182 | Mountain tee high above a frozen lake, aurora overhead, a temple bell behind the pin |
+| 7 | Mirage Dunes | 4 | 390 | Desert ruins, a river of sand across the fairway, a raised green |
+| 8 | Ember Caldera | 4 | 396 | Volcano, a lava river to carry, lava beside the green |
+| 9 | Celestial Crown | 5 | 514 | Sky islands over a sea of clouds, with a small high island as the shortcut |
+
+As the Course, Ren gets steadier hole by hole. As the Golfer, the Course has more energy and a heavier hand on the later holes, and each hole has powers it likes best.
 
 ## Run it
 
@@ -59,11 +75,11 @@ M mutes. Esc or P pauses (restart hole, restart round, music, how to play).
 ```
 npm install
 npm run build     # src/ -> game.js
-npm test          # physics tests, then full rounds in headless Chrome
+npm test          # physics tests, then full 9-hole rounds in headless Chrome
 npm run balance   # AI golfer vs idle / random / smart Course
 ```
 
-`node tests/browser.mjs [desktop|portrait|landscape|layout|picker|target|holeout] [golfer|daichi|course]` runs one part of the browser suite. `VIEW=portrait` keeps one screen and `JOBS=4` caps the number of browsers. Screenshots go to `tests/shots/`.
+`node tests/browser.mjs [desktop|portrait|landscape|holes|card|layout|picker|target|holeout] [golfer|daichi|course]` runs one part of the browser suite. `VIEW=portrait` keeps one screen and `JOBS=4` caps the number of browsers. Screenshots go to `tests/shots/`.
 
 `tests/browser.mjs` uses `/usr/bin/google-chrome`; set `CHROME` to use another binary.
 
@@ -72,9 +88,10 @@ npm run balance   # AI golfer vs idle / random / smart Course
 | `src/holes.js`, `terrain.js` | Hole data, height field, surfaces |
 | `src/physics.js`, `world.js` | Ball flight and roll, wind, rain, summoned hazards |
 | `src/aim.js` | Target spot to aim and power, gauge speed |
+| `src/course.js` | How the round gets harder, which powers each hole favours, ranks |
 | `src/holeout.js` | Which callout a holed ball earns, and how big the celebration is |
 | `src/ai.js`, `turn.js` | Golfer planner, Course energy, scoring and composure rules |
-| `src/scene.js`, `gfx.js`, `sky.js`, `particles.js` | Cel-shaded three.js rendering |
+| `src/scene.js`, `models.js`, `gfx.js`, `sky.js`, `particles.js` | Cel-shaded three.js rendering: hole scenes, trees and landmarks, themes, skies |
 | `src/character.js`, `portraits.js`, `lines.js` | 3D golfers, SVG portraits, cast list and dialogue |
 | `src/game.js`, `ui.js`, `audio.js` | Turn flow and cameras, HUD and screens, synthesised sound |
 
