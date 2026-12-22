@@ -1,0 +1,126 @@
+// Golfer planner + the Course's own mind. DOM-free.
+import { simulate, CLUBS, SURF, CUP_R } from './physics.js';
+import { POWERS } from './world.js';
+import { clamp, lerp, hyp, gauss } from './util.js';
+
+const LIE_COST = { fairway: 0, green: 0, rough: 0.28, sand: 0.5, jungle: 0.62, water: 1.6 };
+
+export function strokesToGo(W, x, z, surf) {
+  const T = W.T, d = hyp(x - T.pin.x, z - T.pin.z);
+  if (surf === 'green') return d < 0.3 ? 1 : 1 + clamp(1 - Math.exp(-d / 7.5)) * 0.95 + d * 0.008;
+  let s = 2.0 + d / 175 + (d > 218 ? 0.12 : 0);
+  if (d > 12 && d < 40) s += 0.06;
+  return s + LIE_COST[surf];
+}
+function cost(W, r, from) {
+  if (r.result === 'cup') return 0;
+  if (r.result === 'water' || r.result === 'ob') return 2.1 + strokesToGo(W, from.x, from.z, 'fairway') * 0.98;
+  return strokesToGo(W, r.b.x, r.b.z, W.surface(r.b.x, r.b.z)) + (r.tree ? 0.15 : 0);
+}
+
+export const puttRange = (d) => (d < 5 ? 8 : d < 12 ? 18 : d < 24 ? 34 : 60);
+
+// Generator so the browser can spread the work across frames.
+export function* planShot(W, ball, skill = 1) {
+  const T = W.T, surf = W.surface(ball.x, ball.z), dist = hyp(ball.x - T.pin.x, ball.z - T.pin.z);
+  const pinAim = Math.atan2(T.pin.x - ball.x, -(T.pin.z - ball.z));
+  if (surf === 'green' || (surf === 'fairway' && dist < 16)) {
+    const range = puttRange(dist); let best = null;
+    const spread = clamp(2.2 / dist + 0.16, 0.12, 0.6);
+    for (const pass of [0, 1]) {
+      const c0 = pass ? best.shot : { aim: pinAim, power: 0 }, na = pass ? 7 : 13, sp = pass ? spread / 6 : spread;
+      for (let i = 0; i < na; i++) {
+        const aim = c0.aim + ((i / (na - 1)) * 2 - 1) * sp;
+        for (let j = 0; j < 9; j++) {
+          const pd = pass ? c0.power * range + (j - 4) * 0.12 * (1 + dist * 0.04) : dist * (0.75 + j * 0.085) + 0.15 + j * 0.09;
+          const power = clamp(pd / range, 0.01, 1.1), shot = { club: 'putter', aim, power, range };
+          const r = simulate(W, ball, shot, null, 16);
+          const end = hyp(r.b.x - T.pin.x, r.b.z - T.pin.z);
+          const c = r.result === 'cup' ? -2 + Math.abs(pd - dist * 1.12) * 0.15 : end + (r.result === 'water' ? 20 : 0);
+          if (!best || c < best.c) best = { shot, c, r };
+        }
+        yield;
+      }
+    }
+    return finish(W, ball, best.shot, best);
+  }
+  const cands = [];
+  const lie = SURF[surf].lie;
+  for (const id of ['driver', 'iron', 'wedge']) {
+    const c = CLUBS[id];
+    if (id === 'driver' && surf !== 'fairway') continue;
+    const L = id === 'wedge' && surf === 'sand' ? 0.9 : lie;
+    if (id === 'wedge' && dist > c.carry * L * 2.4) continue; // the iron is always available, however bad the lie
+    for (let a = -7; a <= 7; a++) {
+      const aim = pinAim + a * 0.062 * (dist > 60 ? 1 : 0.7);
+      const ps = new Set([1, 0.9]);
+      for (const k of [0.8, 0.88, 0.95, 1.02]) { const p = (dist * k) / (c.carry * L); if (p < 1.05 && p > 0.12) ps.add(Math.round(p * 50) / 50); }
+      if (dist > 170) { ps.add(0.8); ps.add(0.7); }
+      for (const power of ps) { const shot = { club: id, aim, power, spinY: 0 }; const r = simulate(W, ball, shot); cands.push({ shot, r, c: cost(W, r, ball) }); }
+      yield;
+    }
+  }
+  cands.sort((a, b) => a.c - b.c);
+  let best = null;
+  for (const c of cands.slice(0, 9)) { // risk-aware: average over plausible misses
+    let s = c.c * 2;
+    for (const [da, dp] of [[0.035, 0], [-0.035, 0], [0, 0.05], [0, -0.05], [0.02, -0.03], [-0.02, 0.03]]) { s += cost(W, simulate(W, ball, { ...c.shot, aim: c.shot.aim + da, power: c.shot.power + dp }), ball); }
+    s /= 8; if (!best || s < best.s) best = { ...c, s }; yield;
+  }
+  void skill;
+  return finish(W, ball, best.shot, best);
+}
+function finish(W, ball, shot) {
+  const path = [], r = simulate(W, ball, shot, path);
+  return { shot, path, land: r.land, end: { x: r.b.x, y: r.b.y, z: r.b.z }, result: r.result, apex: r.apex };
+}
+export function planNow(W, ball, skill) { const g = planShot(W, ball, skill); let r; do r = g.next(); while (!r.done); return r.value; }
+
+// Turn intention into a human swing. comp 0..100, rattle = casts during the swing.
+export function humanise(W, ball, plan, comp, rattle, skill, rnd = Math.random) {
+  const surf = W.surface(ball.x, ball.z), c = CLUBS[plan.shot.club], s = { ...plan.shot };
+  const nerve = 1 + Math.pow(1 - comp / 100, 1.3) * 2.1 + rattle;
+  const disp = SURF[surf].disp * c.disp;
+  if (s.club === 'putter') {
+    s.aim += gauss(rnd) * 0.011 * nerve / skill;
+    s.power *= 1 + gauss(rnd) * 0.05 * nerve / skill;
+  } else {
+    const e = gauss(rnd) * 0.017 * nerve * disp / skill;
+    s.aim += e; s.curve = clamp(gauss(rnd) * 0.05 * nerve * disp / skill, -0.6, 0.6);
+    s.power *= 1 + clamp(gauss(rnd) * 0.026 * nerve * disp / skill, -0.28, 0.12);
+  }
+  s.quality = clamp(1 - Math.abs((s.power / plan.shot.power - 1) * 6) - Math.abs(s.aim - plan.shot.aim) * 12, 0, 1);
+  return s;
+}
+
+// Course Spirit resource model, shared by the player-as-Course and the AI Course.
+export class Spirit {
+  constructor(o = {}) { this.max = 100; this.energy = o.start ?? 60; this.regen = o.regen ?? 3.4; this.cds = {}; for (const k in POWERS) this.cds[k] = 0; }
+  update(dt) { this.energy = Math.min(this.max, this.energy + this.regen * dt); for (const k in this.cds) this.cds[k] = Math.max(0, this.cds[k] - dt); }
+  cost(id, rush) { return Math.round(POWERS[id].cost * (rush && (id === 'bunker' || id === 'growth') ? 1.4 : 1)); }
+  can(id, rush) { return this.cds[id] <= 0 && this.energy >= this.cost(id, rush); }
+  spend(id, rush) { this.energy -= this.cost(id, rush); this.cds[id] = POWERS[id].cd; }
+}
+
+// Most harmful horizontal direction for a power given the planned shot.
+export function harmDir(W, ball, plan) {
+  const T = W.T, a = plan ? plan.shot.aim : Math.atan2(T.pin.x - ball.x, -(T.pin.z - ball.z));
+  const rx = Math.cos(a), rz = Math.sin(a); // right of the line
+  const p = plan ? plan.end : ball;
+  let best = 1, bv = -1e9;
+  for (const s of [1, -1]) { let v = 0; for (const m of [8, 14, 20]) { const x = p.x + rx * s * m, z = p.z + rz * s * m; v += LIE_COST[W.surface(x, z)] + (T.inBounds(x, z) ? 0 : 1.6); } if (v > bv) { bv = v; best = s; } }
+  return { x: rx * best, z: rz * best };
+}
+
+// Apply a power to the world. Returns false if illegal.
+export function castPower(W, id, o) {
+  const { target, dir, avoid, power = 1 } = o;
+  if (id === 'gale') { W.gale(dir.x, dir.z, 11.5 * power, POWERS.gale.dur); return { ok: true }; }
+  if (id === 'warp') { W.warp(dir.x, dir.z, 0.062 * power, POWERS.warp.dur); return { ok: true }; }
+  if (id === 'tempest') { W.tempest(POWERS.tempest.dur); return { ok: true }; }
+  const r = id === 'bunker' ? 5.6 * Math.sqrt(power) : 7 * Math.sqrt(power);
+  const s = W.legalSpot(target.x, target.z, r, avoid); if (!s) return { ok: false };
+  if (id === 'bunker') W.bloom(s.x, s.z, r); else W.overgrow(s.x, s.z, r, avoid);
+  return { ok: true, x: s.x, z: s.z };
+}
+void lerp; void CUP_R;

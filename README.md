@@ -1,0 +1,65 @@
+# Fairway Spirits
+
+An original anime golf game about the saying "you're playing against the golf course, not the other player". Play Hana, the golfer, against a living Course. Or play the Course, and break the golfer.
+
+Three handcrafted holes: **Sakura Fairway** (par 4), **Cliffside Tempest** (par 3), **Neon Shrine** (par 5).
+
+## Run it
+
+It is a static site. No build is needed to play.
+
+- Open `index.html` directly, or
+- serve the folder: `python3 -m http.server 8080`, then visit `http://localhost:8080`
+- To play on a phone, serve it and open `http://<your-computer's-ip>:8080` on the same Wi-Fi.
+- GitHub Pages: publish this folder as is. All paths are relative.
+
+The shipped files are `index.html`, `style.css`, `game.js` and `fonts/`. Everything else is source and tests. Needs a browser with WebGL 2.
+
+## Controls
+
+**As the Golfer**
+
+| | Touch / mouse | Keyboard |
+|---|---|---|
+| Swing | Tap SWING three times: start, power, strike on the pink strip | Space |
+| Aim | Drag the view, or ◀ ▶ | ← → (Shift = fine) |
+| Club | Tap a club | 1 to 4 |
+| Spin | Drag the dot on the ball | W A S D, Q resets |
+| Spirit Drive (full bar) | Tap SPIRIT DRIVE | E |
+| Scout landing zone | Scout, or tap the map | V |
+| Counter the Course | Tap COUNTER! | Space |
+
+**As the Course**
+
+| | Touch / mouse | Keyboard |
+|---|---|---|
+| Gale, Bunker, Warp, Overgrowth, Tempest | Tap a power | 1 to 5 |
+| Move the reticle | Tap the course or the map | |
+| Wind / tilt direction | Turn the Flow dial | A D |
+| Switch camera | | V |
+
+Push Ren over par, or empty the composure bar, to take a hole. Par is a halve. Casting during the backswing hurts most.
+
+M mutes. Esc or P pauses (restart hole, restart round, music, how to play).
+
+## Develop
+
+```
+npm install
+npm run build     # src/ -> game.js
+npm test          # physics tests, then full rounds in headless Chrome
+npm run balance   # AI golfer vs idle / random / smart Course
+```
+
+`tests/browser.mjs` uses `/usr/bin/google-chrome`; set `CHROME` to use another binary.
+
+| File | Role |
+|---|---|
+| `src/holes.js`, `terrain.js` | Hole data, height field, surfaces |
+| `src/physics.js`, `world.js` | Ball flight and roll, wind, rain, summoned hazards |
+| `src/ai.js`, `turn.js` | Golfer planner, Course energy, scoring and composure rules |
+| `src/scene.js`, `gfx.js`, `sky.js`, `particles.js` | Cel-shaded three.js rendering |
+| `src/character.js`, `portraits.js`, `lines.js` | 3D golfers, SVG portraits, dialogue |
+| `src/game.js`, `ui.js`, `audio.js` | Turn flow and cameras, HUD and screens, synthesised sound |
+
+Fonts: Bangers and M PLUS Rounded 1c (SIL Open Font License). Renderer: three.js (MIT).

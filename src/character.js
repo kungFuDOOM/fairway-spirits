@@ -1,0 +1,136 @@
+// Procedural cel-shaded golfer with an IK swing.
+// Local frame: +X = target direction, +Z = facing the ball, Y up. Ball sits at (0,0,~0.8).
+import * as THREE from 'three';
+import { toon, ink, inked, merge, canvasTex, U } from './gfx.js';
+import { lerp, clamp, smooth, damp, easeInOut } from './util.js';
+
+const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+export const LOOKS = {
+  hana: { skin: '#ffd9c2', hair: '#ff8a4c', hair2: '#e0592f', top: '#ffffff', trim: '#ff5f92', bottom: '#3b5bd6', sock: '#ffffff', shoe: '#ff5f92', eye: '#1fa878', cap: '#ff5f92', fem: 1 },
+  ren: { skin: '#fdd3b8', hair: '#33406f', hair2: '#1d2547', top: '#24c0c4', trim: '#ffffff', bottom: '#2b2f4a', sock: '#2b2f4a', shoe: '#ffffff', eye: '#d8862a', cap: '#ffffff', fem: 0 },
+};
+
+function drawFace(g, look, mood, blink) {
+  g.clearRect(0, 0, 256, 256); g.lineCap = 'round'; g.lineJoin = 'round';
+  const ink_ = '#3a2230', M = { calm: [1, 0, 'smile'], focus: [0.72, 0.5, 'flat'], happy: [0, -0.4, 'open'], shock: [1.25, -0.8, 'o'], angry: [0.7, 1, 'grit'], sad: [0.75, -1, 'frown'] }[mood] || [1, 0, 'smile'];
+  for (const s of [-1, 1]) {
+    const x = 128 + s * 46, y = 128, op = blink ? 0.06 : M[0];
+    if (op === 0 || blink) { g.strokeStyle = ink_; g.lineWidth = 8; g.beginPath(); g.arc(x, y + 10, 20, Math.PI * 1.12, Math.PI * 1.88); g.stroke(); }
+    else {
+      const h = 33 * op; g.save(); g.beginPath(); g.ellipse(x, y, 22, h, 0, 0, 7); g.fillStyle = '#fff'; g.fill(); g.clip();
+      g.fillStyle = look.eye; g.beginPath(); g.ellipse(x + s * -2, y + 3, 17, 27 * Math.min(1, op), 0, 0, 7); g.fill(); g.fillStyle = 'rgba(20,10,40,.55)'; g.fillRect(x - 26, y - 36, 52, 22); g.fillStyle = '#1a1024'; g.beginPath(); g.ellipse(x + s * -2, y + 3, 8, 13 * Math.min(1, op), 0, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x - 8, y - 9, 7, 0, 7); g.arc(x + 7, y + 13, 3.6, 0, 7); g.fill(); g.restore();
+      g.strokeStyle = ink_; g.lineWidth = 9; g.beginPath(); g.ellipse(x, y, 23, h, 0, Math.PI * 1.06, Math.PI * 1.94); g.stroke(); g.lineWidth = 7; g.beginPath(); g.moveTo(x + s * 21, y - h * 0.35); g.lineTo(x + s * 31, y - h * 0.6); g.stroke();
+    }
+    g.strokeStyle = look.hair2; g.lineWidth = 7; const by = y - 48; g.beginPath(); g.moveTo(x - s * 18, by + M[1] * 13); g.quadraticCurveTo(x, by - 5, x + s * 22, by - M[1] * 9); g.stroke();
+    g.fillStyle = 'rgba(255,110,120,.35)'; g.beginPath(); g.ellipse(x + s * 13, y + 45, 15, 8, 0, 0, 7); g.fill();
+  }
+  g.strokeStyle = '#d58a7c'; g.lineWidth = 5; g.beginPath(); g.moveTo(125, 162); g.lineTo(122, 170); g.lineTo(129, 171); g.stroke();
+  g.strokeStyle = ink_; g.lineWidth = 5; const my = 194; g.beginPath();
+  if (M[2] === 'smile') { g.arc(128, my - 12, 16, 0.5, 2.64); g.stroke(); } else if (M[2] === 'flat') { g.moveTo(116, my); g.lineTo(141, my - 2); g.stroke(); } else if (M[2] === 'open') { g.moveTo(108, my - 10); g.quadraticCurveTo(128, my - 4, 148, my - 10); g.quadraticCurveTo(142, my + 18, 128, my + 18); g.quadraticCurveTo(114, my + 18, 108, my - 10); g.fillStyle = '#c23a4c'; g.fill(); g.stroke(); } else if (M[2] === 'o') { g.ellipse(128, my, 10, 14, 0, 0, 7); g.fillStyle = '#a03044'; g.fill(); g.stroke(); } else if (M[2] === 'grit') { g.rect(110, my - 8, 36, 14); g.fillStyle = '#fff'; g.fill(); g.stroke(); g.beginPath(); g.moveTo(110, my - 1); g.lineTo(146, my - 1); g.stroke(); } else { g.arc(128, my + 14, 15, 3.6, 5.8); g.stroke(); }
+  if (mood === 'sad' || mood === 'shock') { g.fillStyle = '#7fd4ff'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(206, 66); g.quadraticCurveTo(222, 92, 206, 98); g.quadraticCurveTo(190, 92, 206, 66); g.fill(); g.stroke(); }
+}
+
+const X = v(1), Y = v(0, 1), T1 = v(), T2 = v(), T3 = v(), Q1 = new THREE.Quaternion();
+export class Golfer {
+  constructor(name) {
+    const L = (this.L = LOOKS[name]); this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
+    const mt = (c, o = {}) => toon({ color: c, rim: 0.3, shade: c === L.skin ? '#f6bcb8' : '#a79fd6', ...o }), I = (g, m, w = 1.7) => inked(g, m, w, 0.028, '#2b1a33');
+    this.parts = {}; const P = this.parts, fem = L.fem;
+    // torso (built about chest origin at y=0 → waist -0.42)
+    const prof = fem ? [[0.0, -0.4], [0.1, -0.4], [0.114, -0.3], [0.135, -0.16], [0.17, -0.02], [0.158, 0.1], [0.075, 0.18], [0.0, 0.19]] : [[0, -0.4], [0.115, -0.4], [0.136, -0.3], [0.165, -0.15], [0.195, 0.0], [0.185, 0.11], [0.08, 0.19], [0, 0.2]];
+    const tg = new THREE.LatheGeometry(prof.map((p) => new THREE.Vector2(p[0], p[1])), 20); tg.scale(1.18, 1, 0.78); P.chest = new THREE.Group(); P.chest.add(I(tg, mt(L.top)));
+    const trim = I(new THREE.TorusGeometry(0.082, 0.024, 8, 18).rotateX(Math.PI / 2).translate(0, 0.17, 0), mt(L.trim), 1.2); P.chest.add(trim);
+    const stripe = I(new THREE.LatheGeometry([[fem ? 0.129 : 0.156, -0.2], [fem ? 0.153 : 0.179, -0.1]].map((p) => new THREE.Vector2(...p)), 20).scale(1.2, 1, 0.81), mt(L.trim), 0); stripe.children[0].visible = false; P.chest.add(stripe);
+    this.body.add(P.chest);
+    P.hips = new THREE.Group(); this.body.add(P.hips);
+    if (fem) { const sk = new THREE.CylinderGeometry(0.152, 0.325, 0.34, 28, 3, true), p = sk.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + 0.07 * Math.sin(a * 11) * (0.17 - p.getY(i)) * 3; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k * 0.92); } sk.computeVertexNormals(); sk.translate(0, -0.06, 0); P.hips.add(I(sk, mt(L.bottom, { side: THREE.DoubleSide }))); P.hips.add(I(new THREE.CylinderGeometry(0.153, 0.157, 0.05, 20).translate(0, 0.1, 0), mt('#ffffff'), 1)); }
+    else { P.hips.add(I(new THREE.SphereGeometry(0.18, 18, 12).scale(1.02, 0.85, 0.85), mt(L.bottom))); P.hips.add(I(new THREE.CylinderGeometry(0.172, 0.176, 0.05, 20).scale(1, 1, 0.82).translate(0, 0.09, 0), mt('#ffffff'), 1)); }
+    // head
+    const H = (P.head = new THREE.Group()); H.scale.setScalar(1.2); this.body.add(H);
+    const hg = new THREE.SphereGeometry(0.168, 28, 22), hp = hg.attributes.position; for (let i = 0; i < hp.count; i++) { const y = hp.getY(i) / 0.168; if (y < 0) { const k = 1 + y * 0.38 * (0.4 + -y * 0.6); hp.setX(i, hp.getX(i) * k); hp.setZ(i, hp.getZ(i) * (1 + y * 0.18)); hp.setY(i, hp.getY(i) * 1.12); } } hg.computeVertexNormals(); H.add(I(hg, mt(L.skin)));
+    this.fc = document.createElement('canvas'); this.fc.width = this.fc.height = 256; this.ft = new THREE.CanvasTexture(this.fc);
+    const fg = new THREE.SphereGeometry(0.171, 24, 18, Math.PI / 2 - 0.88, 1.76, 0.88, 1.5), fp = fg.attributes.position; for (let i = 0; i < fp.count; i++) { const y = fp.getY(i) / 0.171; if (y < 0) { const k = 1 + y * 0.38 * (0.4 + -y * 0.6); fp.setX(i, fp.getX(i) * k); fp.setZ(i, fp.getZ(i) * (1 + y * 0.18)); fp.setY(i, fp.getY(i) * 1.12); } }
+    const fm = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ map: this.ft, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); fm.renderOrder = 2; H.add(fm);
+    for (const s of [-1, 1]) H.add(I(new THREE.SphereGeometry(0.034, 10, 8).scale(0.6, 1, 0.9).translate(s * 0.165, -0.03, 0), mt(L.skin), 1));
+    // hair: shell + spikes
+    const spike = (px, py, pz, dx, dy, dz, l, r) => { const g = new THREE.ConeGeometry(r, l, 7, 3); const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const t = (q.getY(i) + l / 2) / l; q.setZ(i, q.getZ(i) * 0.55 + t * t * l * 0.18); } g.translate(0, l / 2, 0); g.computeVertexNormals(); return { g, m: new THREE.Matrix4().compose(v(px, py, pz), new THREE.Quaternion().setFromUnitVectors(Y, v(dx, dy, dz).normalize()), v(1, 1, 1)), c: L.hair2, c2: L.hair }; };
+    const hs = [{ g: new THREE.SphereGeometry(0.187, 22, 14, 0, 6.3, 0, 1.75).rotateX(-0.42).translate(0, 0.012, -0.012), c: L.hair }];
+    const bang = (x, l, tilt) => spike(x, 0.105, 0.148 - x * x * 4, tilt, -1, 0.1, l * 0.62, 0.042);
+    if (fem) hs.push(bang(-0.1, 0.17, -0.25), bang(-0.05, 0.14, 0.15), bang(0.01, 0.12, 0.2), bang(0.06, 0.15, 0.1), bang(0.11, 0.18, 0.25), spike(-0.165, 0.05, 0.06, -0.12, -1, 0.05, 0.3, 0.045), spike(0.165, 0.05, 0.06, 0.12, -1, 0.05, 0.3, 0.045));
+    else { hs.push(bang(-0.11, 0.17, -0.3), bang(-0.05, 0.19, 0.3), bang(0.02, 0.15, 0.35), bang(0.08, 0.17, -0.1), bang(0.13, 0.15, 0.3)); for (const [a, b, c, d, e, f, l] of [[-0.06, 0.16, 0.0, -0.4, 1, -0.2, 0.13], [0.06, 0.16, 0.0, 0.5, 1, -0.1, 0.14], [-0.13, 0.09, -0.1, -1, 0.5, -0.5, 0.15], [0.13, 0.09, -0.1, 1, 0.5, -0.5, 0.15], [0, 0.12, -0.14, 0, 0.7, -1, 0.17], [-0.17, -0.02, 0.03, -0.4, -1, 0.1, 0.12], [0.17, -0.02, 0.03, 0.4, -1, 0.1, 0.12], [0, 0.16, -0.05, 0.1, 1, -0.5, 0.17], [-0.1, 0.13, -0.05, -0.7, 0.9, -0.3, 0.17], [0.1, 0.13, -0.05, 0.75, 0.8, -0.3, 0.18], [-0.15, 0.03, -0.07, -1, 0.1, -0.6, 0.16], [0.15, 0.03, -0.07, 1, 0.1, -0.6, 0.16], [0, 0.05, -0.17, 0.1, 0.2, -1, 0.18], [-0.08, -0.05, -0.16, -0.3, -0.5, -1, 0.15], [0.08, -0.05, -0.16, 0.3, -0.5, -1, 0.15]]) hs.push(spike(a, b, c, d, e, f, l * 0.85, 0.075)); }
+    H.add(I(merge(hs), mt('#fff', { vc: 1, rim: 0.45 })));
+    // visor
+    H.add(I(new THREE.CylinderGeometry(0.183, 0.192, 0.045, 24, 1, true).rotateX(-0.2).translate(0, 0.092, -0.008), mt(L.cap, { side: THREE.DoubleSide }), 1.2)); const br = new THREE.CylinderGeometry(0.2, 0.2, 0.014, 20, 1, false, -1.05, 2.1); br.scale(1, 1, 1.22).rotateX(-0.12).translate(0, 0.106, 0.04); H.add(I(br, mt(L.cap, { side: THREE.DoubleSide }), 1.2));
+    if (fem) { this.tail = new THREE.Group(); this.tail.position.set(0, 0.09, -0.18); H.add(this.tail); this.tailSeg = []; let par = this.tail; for (let i = 0; i < 5; i++) { const s = new THREE.Group(); s.position.y = i ? -0.115 : 0; const r = [0.06, 0.078, 0.072, 0.054, 0.034][i], g = new THREE.SphereGeometry(r, 12, 9).scale(0.95, 1.25, 0.9).translate(0, -0.06, 0); if (i === 4) { g.dispose(); const c = new THREE.ConeGeometry(0.042, 0.17, 8).rotateX(Math.PI).translate(0, -0.08, 0); s.add(I(c, mt(L.hair2), 1.5)); } else s.add(I(g, mt(i > 2 ? L.hair2 : L.hair), 1.5)); par.add(s); this.tailSeg.push(s); par = s; } this.tail.add(I(new THREE.TorusGeometry(0.035, 0.02, 8, 12), mt(L.trim), 1)); }
+    P.neck = this.seg(0.05, 0.05, mt(L.skin));
+    // limbs
+    P.ua = [0, 1].map(() => this.seg(0.052, 0.043, mt(L.skin))); P.sl = [0, 1].map(() => this.seg(0.076, 0.07, mt(L.top))); P.fa = [0, 1].map(() => this.seg(0.043, 0.034, mt(L.skin)));
+    P.hand = [0, 1].map((i) => { const h = I(new THREE.SphereGeometry(0.048, 12, 10), mt(i ? '#ffffff' : L.skin)); this.body.add(h); return h; });
+    P.th = [0, 1].map(() => this.seg(fem ? 0.082 : 0.09, 0.062, mt(fem ? L.skin : L.bottom))); P.sh = [0, 1].map(() => this.seg(0.062, 0.042, mt(L.sock))); P.kn = [0, 1].map(() => { const m = I(new THREE.SphereGeometry(0.062, 12, 10), mt(fem ? L.skin : L.bottom), 1.2); this.body.add(m); return m; });
+    P.foot = [0, 1].map(() => { const g = new THREE.SphereGeometry(0.075, 14, 10).scale(0.85, 0.72, 1.7).translate(0, 0.045, 0.05), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setY(i, 0); g.computeVertexNormals(); const f = I(g, mt(L.shoe)); this.body.add(f); return f; });
+    // club
+    const C = (P.club = new THREE.Group()); this.body.add(C); this.shaft = I(new THREE.CylinderGeometry(0.009, 0.007, 1, 6).translate(0, -0.5, 0), mt('#e8eef8'), 1); C.add(this.shaft); C.add(I(new THREE.CylinderGeometry(0.016, 0.013, 0.26, 8).translate(0, 0.02, 0), mt('#2b2440'), 1));
+    this.heads = { driver: I(new THREE.SphereGeometry(0.075, 14, 10).scale(0.85, 0.62, 1.15).translate(0, 0.02, 0.055), mt('#ff4f6d', { spec: 1 })), iron: I(new THREE.BoxGeometry(0.022, 0.075, 0.105).translate(0, 0.02, 0.05), mt('#dfe8f5', { spec: 1 })), wedge: I(new THREE.BoxGeometry(0.026, 0.092, 0.11).rotateZ(-0.6).translate(0, 0.025, 0.05), mt('#ffe08a', { spec: 1 })), putter: I(new THREE.BoxGeometry(0.03, 0.035, 0.15).translate(0, 0.0, 0.05), mt('#9ff0ff', { spec: 1 })) }; for (const k in this.heads) C.add(this.heads[k]);
+    this.clubLen = 0.95; this.setClub('driver');
+    // stencil planar shadow
+    this.shU = { uG: { value: v(0, 0, 0) }, uN: { value: v(0, 1, 0) } }; this.shadow = [];
+    this.root.updateMatrixWorld(true); const sm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { ...U, ...this.shU, uC: { value: new THREE.Color('#2a2358') } }, vertexShader: `uniform vec3 uSun,uG,uN; void main(){ vec4 w=modelMatrix*vec4(position,1.); float d=dot(w.xyz-uG,uN)/max(.12,dot(uSun,uN)); w.xyz-=uSun*d; w.y+=.02; gl_Position=projectionMatrix*viewMatrix*w; }`, fragmentShader: `uniform vec3 uC; void main(){ gl_FragColor=vec4(uC,.4); }` });
+    const src = []; this.root.traverse((o) => { if (o.isMesh && o.userData.ink) src.push(o); }); for (const o of src) { const s = new THREE.Mesh(o.geometry, sm); s.frustumCulled = false; s.renderOrder = 1; o.add(s); }
+    this.mood = ''; this.setMood('calm'); this.pose = { swing: 0, putt: 0, react: null, rt: 0 }; this.t = Math.random() * 9; this.sw = 0; this.blinkT = 2; this.reactW = 0; this.idle = 1; this.update(0.016);
+  }
+  seg(r0, r1, mat) { const g = new THREE.CapsuleGeometry(1, 1, 5, 12); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), top = y > 0, R = top ? r1 : r0, cy = top ? 0.5 : -0.5; p.setXYZ(i, p.getX(i) * R, cy + (y - cy) * 0.0001 + (top ? 0.5 : 0) * 0, p.getZ(i) * R); } /* caps handled by overlap */ g.dispose(); const c = new THREE.CylinderGeometry(r1, r0, 1, 12, 1); const m = inked(c, mat, 1.7, 0.028, '#2b1a33'); m.userData.caps = [r0, r1].map((r) => { const s = inked(new THREE.SphereGeometry(r, 12, 9), mat, 1.7, 0.028, '#2b1a33'); this.body.add(s); return s; }); this.body.add(m); return m; }
+  link(m, a, b) { m.position.copy(a).add(b).multiplyScalar(0.5); T1.copy(b).sub(a); const l = T1.length() || 1e-4; m.quaternion.setFromUnitVectors(Y, T1.divideScalar(l)); m.scale.set(1, l, 1); m.userData.caps[0].position.copy(a); m.userData.caps[1].position.copy(b); }
+  ik(a, c, l1, l2, hint, out) { T1.copy(c).sub(a); let d = T1.length(); const mx = (l1 + l2) * 0.999; if (d > mx) { c.copy(a).addScaledVector(T1, mx / d); d = mx; T1.copy(c).sub(a); } T1.divideScalar(d || 1); const x = clamp((l1 * l1 - l2 * l2 + d * d) / (2 * d), -l1, l1), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)); T2.copy(hint).addScaledVector(T1, -hint.dot(T1)).normalize(); return out.copy(a).addScaledVector(T1, x).addScaledVector(T2, h); }
+  setClub(id) { this.club = id; for (const k in this.heads) this.heads[k].visible = k === id; this.clubLen = { driver: 1.08, iron: 0.95, wedge: 0.88, putter: 0.84 }[id]; const L = this.clubLen; this.shaft.scale.y = L; for (const k in this.heads) this.heads[k].position.y = -L; }
+  setMood(m) { if (m === this.mood) return; this.mood = m; drawFace(this.fc.getContext('2d'), this.L, m, false); this.ft.needsUpdate = true; }
+  place(x, y, z, aim, normal) { this.root.position.set(x, y, z); this.root.rotation.y = Math.PI / 2 - aim; this.shU.uG.value.set(x, y, z); this.shU.uN.value.copy(normal || Y); }
+  react(name) { this.pose.react = name; this.pose.rt = 0; }
+
+  update(dt) {
+    this.t += dt; const t = this.t, P = this.parts, p = this.pose, putt = this.club === 'putter'; p.rt += dt;
+    if ((this.blinkT -= dt) < 0) { const on = this.blinkT > -0.12; drawFace(this.fc.getContext('2d'), this.L, this.mood, on); this.ft.needsUpdate = true; if (!on) this.blinkT = 2 + Math.random() * 3; }
+    this.reactW = damp(this.reactW, p.react ? 1 : 0, 7, dt); const R = this.reactW, rn = p.react || this.lastR; this.lastR = rn;
+    // s: 0 address, -1 top, 0 impact, +1 finish
+    const s = p.swing, bk = Math.max(0, -s), th = Math.max(0, s), breathe = Math.sin(t * 2) * 0.008, wag = p.idle !== false && s === 0 ? Math.sin(t * 1.4) * 0.5 : 0;
+    const spine = putt ? 0.5 : 0.36 - th * 0.36, twist = putt ? s * 0.12 : s < 0 ? -bk * 1.45 : th * 1.6, hipT = putt ? 0 : s < 0 ? -bk * 0.6 : th * 1.45, sway = putt ? 0 : s < 0 ? -bk * 0.05 : th * 0.13;
+    const jump = rn === 'cheer' ? R * Math.max(0, Math.sin(p.rt * 7)) * 0.16 : 0, slump = rn === 'sad' ? R : 0, shiver = rn === 'shiver' ? R * Math.sin(t * 50) * 0.008 : 0;
+    const rs = lerp(1, 0, R); // swing pose weight
+    const hip = v(sway * rs + shiver, 0.9 - (putt ? 0.03 : 0.045) * rs - bk * 0.02 - slump * 0.07 + jump + breathe * 0.5, (-0.09 - (putt ? 0.05 : 0)) * rs * (1 - th));
+    const lean = lerp(spine, slump * 0.42 - (rn === 'cheer' ? 0.08 : 0), R);
+    P.hips.position.copy(hip); P.hips.rotation.set(0.12 * rs, hipT * rs, 0);
+    const chest = v(hip.x * 0.6 - (putt ? 0 : bk * 0.02) * rs, hip.y + 0.44 * Math.cos(lean) + breathe, hip.z + 0.44 * Math.sin(lean));
+    P.chest.position.copy(chest); P.chest.rotation.set(0, 0, 0); P.chest.rotateX(lean * 0.95); P.chest.rotateY(twist * rs);
+    if (th > 0) P.chest.rotateZ(th * 0.1 * rs);
+    const cq = P.chest.quaternion;
+    // head keeps eyes on ball until well after impact
+    const neck = v(0, 0.17, 0).applyQuaternion(cq).add(chest), headP = v(0, 0.255, lerp(0.05, 0.02, R)).applyAxisAngle(X, lean * 0.7).add(v(0, 0.17, 0).applyQuaternion(cq)).add(chest); P.head.position.copy(headP); this.link(P.neck, neck, headP.clone().lerp(neck, 0.3));
+    const look = smooth(0.35, 0.9, th); P.head.rotation.set(0, 0, 0, 'YXZ'); P.head.rotation.y = lerp(lerp(bk * -0.12, 1.45, look) + wag * 0.25 * (putt ? 1.2 : 1), rn === 'cheer' ? 0.5 : 0.25, R); P.head.rotation.x = lerp(lerp(0.52, -0.08, look), slump * 0.6 - (rn === 'cheer' ? 0.15 : 0) + 0.05, R);
+    // swing plane
+    const C = v(0, chest.y + 0.08, chest.z), ballZ = this.ballZ(), e1 = v(0, 0.05 - C.y, ballZ - C.z).normalize(), Rh = putt ? 0.58 : 0.6;
+    const a = putt ? s * 0.4 : s < 0 ? -easeInOut(bk) * 2.45 : th * 2.7, cock = putt ? 0 : s < 0 ? -smooth(0.1, 1, bk) * 1.55 : smooth(0.12, 1, th) * 1.75;
+    const up = putt ? 0 : (s < 0 ? bk : th) * 0.16; // steepen at the ends
+    const E = v(0, e1.y, e1.z * (1 - up * 1.6)).normalize();
+    const dir = (ang) => v(Math.sin(ang), 0, 0).addScaledVector(E, Math.cos(ang));
+    const hands = C.clone().addScaledVector(dir(a), Rh * (1 - 0.12 * (s < 0 ? bk : th))), cd = dir(a + cock); hands.z += 0.05 * bk; hands.y -= 0.03 * bk;
+    if (s === 0 || Math.abs(s) < 0.02) { hands.x += wag * 0.004; }
+    // at address fix club length by aiming head at ball
+    const toBall = v(wag * 0.02 * (putt ? 0.3 : 1), 0.02, ballZ).sub(hands), near = 1 - smooth(0, 0.28, Math.abs(s)); cd.lerp(toBall.normalize(), near * (putt ? 0.4 : 1)).normalize();
+    // reaction targets
+    const rh = v(-0.24, chest.y - 0.42, 0.12), lh = v(0.25, chest.y - 0.42, 0.12); let rcd = v(-0.25, -1, 0.15).normalize();
+    if (rn === 'cheer') { lh.set(0.26, chest.y + 0.52 + Math.sin(p.rt * 14) * 0.05, 0.14); rh.set(-0.34, chest.y - 0.1, 0.25); rcd.set(-0.4, 1, 0.1).normalize(); } else if (rn === 'sad') { lh.set(0.16, chest.y - 0.5, 0.2); rh.set(-0.18, chest.y - 0.5, 0.2); } else if (rn === 'think') { lh.set(0.05, chest.y + 0.12, 0.25); rh.set(-0.22, chest.y - 0.36, 0.16); } else if (rn === 'shiver') { lh.set(-0.13, chest.y - 0.05, 0.2); rh.set(0.13, chest.y - 0.12, 0.21); rcd.set(0.2, -1, 0.1).normalize(); } else if (rn === 'point') { lh.set(0.62, chest.y + 0.12, 0.2); }
+    const hR = hands.clone().addScaledVector(cd, 0.05).lerp(rh, R), hL = hands.clone().addScaledVector(cd, -0.045).lerp(lh, R);
+    for (let i = 0; i < 2; i++) { // 0 right(-x) 1 left(+x)
+      const sd = i ? 1 : -1, sw = this.L.fem ? 0.175 : 0.205, sho = v(sd * sw, 0.07, 0).applyQuaternion(cq).add(chest), h = i ? hL : hR, hint = v(sd * 0.55, -0.8, -0.35 - R * 0.3).applyAxisAngle(Y, twist * rs * 0.6), el = this.ik(sho, h, 0.31, 0.31, hint, T3).clone();
+      this.link(P.ua[i], sho, el); this.link(P.sl[i], sho, sho.clone().lerp(el, 0.55)); this.link(P.fa[i], el, h); P.hand[i].position.copy(h);
+      const hj = v(sd * 0.09, -0.04, 0).applyAxisAngle(Y, hipT * rs * 0.8).add(hip), wide = this.club === 'driver' ? 0.23 : putt ? 0.15 : 0.19; const f = v(sd * lerp(wide, 0.13, R), 0.07 + jump * (rn === 'cheer' ? 1 : 0), 0); let heel = 0, fy = sd * 0.25;
+      if (!i && !putt) { heel = smooth(0.25, 1, th) * rs; f.y += heel * 0.12; f.x += heel * 0.05; f.z += heel * 0.03; fy = lerp(-0.25, 1.3, heel); }
+      const kn = this.ik(hj, f, 0.42, 0.42, v(sd * 0.18 + (i ? 0 : heel), 0, 1), T3).clone(); this.link(P.th[i], hj, kn); this.link(P.sh[i], kn, f); P.kn[i].position.copy(kn); P.foot[i].position.set(f.x, f.y - 0.07 - heel * 0.03, f.z); P.foot[i].rotation.set(heel * 0.95, fy, 0, 'YXZ');
+    }
+    P.club.position.copy(hands).lerp(rh, R).addScaledVector(cd, -0.08 * rs); T1.copy(cd).lerp(rcd, R).normalize(); P.club.quaternion.setFromUnitVectors(T2.set(0, -1, 0), T1); if (!putt) { Q1.setFromAxisAngle(T1, -a * 0.0); P.club.quaternion.premultiply(Q1); }
+    this.headLocal = P.club.position.clone().addScaledVector(T1, this.clubLen);
+    if (this.tail) { const w = U.uWind.value, gust = Math.min(1, w.length() / 12), yaw = this.root.rotation.y, lx = w.x * Math.cos(yaw) - w.y * Math.sin(yaw), lz = w.x * Math.sin(yaw) + w.y * Math.cos(yaw); this.tailSeg.forEach((q, i) => { q.rotation.x = (i ? 0.05 : 0.6) - lz * 0.018 + Math.sin(t * (2.2 + gust * 5) - i * 0.7) * (0.05 + gust * 0.1) - P.head.rotation.x * (i ? 0 : 0.7); q.rotation.z = lx * 0.03 + Math.sin(t * 1.9 - i * 0.6) * 0.06; }); }
+  }
+  ballZ() { return { driver: 0.86, iron: 0.72, wedge: 0.64, putter: 0.42 }[this.club]; }
+  clubHeadWorld(out) { return out.copy(this.headLocal).applyMatrix4(this.root.matrixWorld); }
+}
+void ink; void clamp;

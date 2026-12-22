@@ -1,0 +1,15 @@
+{
+  "name": "fairway-spirits",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Anime golf: play as the golfer, or as the living golf course.",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --target=es2020,safari16 --outfile=game.js --legal-comments=eof",
+    "watch": "esbuild src/main.js --bundle --sourcemap=inline --format=iife --outfile=game.js --watch",
+    "serve": "python3 -m http.server 8080",
+    "balance": "node tests/balance.mjs",
+    "test": "node tests/physics.test.mjs && node tests/browser.mjs"
+  },
+  "devDependencies": { "esbuild": "^0.28.2", "playwright-core": "^1.66.1", "three": "^0.188.0" }
+}
