@@ -81,6 +81,8 @@ npm run balance   # AI golfer vs idle / random / smart Course
 
 `node tests/browser.mjs [desktop|portrait|landscape|holes|card|layout|picker|target|holeout] [golfer|daichi|course]` runs one part of the browser suite. `VIEW=portrait` keeps one screen and `JOBS=4` caps the number of browsers. Screenshots go to `tests/shots/`.
 
+`node tests/gfx.mjs <label> [holes, e.g. 3,8] [desktop|portrait]` takes matched graphics shots of each hole (tee, landmarks, green, turf) as `tests/shots/<label>-*.png`, and prints draw calls and triangles. Run it before and after an art change to compare.
+
 `tests/browser.mjs` uses `/usr/bin/google-chrome`; set `CHROME` to use another binary.
 
 | File | Role |
