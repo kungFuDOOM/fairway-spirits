@@ -14,7 +14,7 @@ const eyes = (c1, c2, ink, mood, glow, slit) => {
   }
   return s;
 };
-const brows = (c, mood) => { const m = { calm: [0, 0], focus: [6, -2], happy: [-3, -4], shock: [-6, -7], angry: [10, -3], sad: [-8, 2], smug: [4, -5], broken: [-9, 0], power: [9, -3] }[mood] || [0, 0]; let s = ''; for (const k of [-1, 1]) { const x = 100 + k * 27, y = 85 + m[1]; const up = mood === 'smug' && k > 0 ? -6 : 0; s += `<path d="M${x - k * 13} ${y + m[0] + up}Q${x} ${y - 4 + up} ${x + k * 16} ${y - m[0] * 0.5 + up}" fill="none" stroke="${c}" stroke-width="4.6" stroke-linecap="round"/>`; } return s; };
+const brows = (c, mood, w = 4.6) => { const m = { calm: [0, 0], focus: [6, -2], happy: [-3, -4], shock: [-6, -7], angry: [10, -3], sad: [-8, 2], smug: [4, -5], broken: [-9, 0], power: [9, -3] }[mood] || [0, 0]; let s = ''; for (const k of [-1, 1]) { const x = 100 + k * 27, y = 85 + m[1]; const up = mood === 'smug' && k > 0 ? -6 : 0; s += `<path d="M${x - k * 13} ${y + m[0] + up}Q${x} ${y - 4 + up} ${x + k * 16} ${y - m[0] * 0.5 + up}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`; } return s; };
 const mouth = (ink, mood, fang) => ({
   calm: `<path d="M91 145Q100 151 109 145" fill="none" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>`,
   focus: `<path d="M92 147L108 146" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>`,
@@ -40,6 +40,21 @@ function golfer(mood, L) {
   return `<path d="M24 214Q30 178 78 172L100 188L122 172Q170 178 176 214Z" fill="${L.top}" stroke="${ink}" stroke-width="3.500"/><path d="M86 158h28v18q-14 14-28 0z" fill="${L.skin}" stroke="${ink}" stroke-width="3"/><path d="M87 164q13 12 26 0v6q-13 10-26 0z" fill="#e9a994" opacity=".7"/><path d="M76 172L100 196L124 172L134 178L104 212H96L66 178Z" fill="${L.trim}" stroke="${ink}" stroke-width="3" stroke-linejoin="round"/>`
     .replace(/^/, back) + `<path d="${FACE}" fill="${L.skin}" stroke="${ink}" stroke-width="3.500"/><path d="M60 92Q82 78 100 80T140 92L142 76Q100 48 58 76Z" fill="#e9a994" opacity=".45"/>${mood === 'shock' || mood === 'broken' ? '<path d="M59 84Q100 66 141 84L139 104Q100 92 61 104Z" fill="#8d8be0" opacity=".35"/>' : ''}<g fill="#ff8a93" opacity="${mood === 'happy' || mood === 'angry' ? 0.6 : 0.32}"><ellipse cx="67" cy="136" rx="9" ry="5"/><ellipse cx="133" cy="136" rx="9" ry="5"/></g><path d="M100 127l-3 7h4" fill="none" stroke="#c97f70" stroke-width="2.400" stroke-linecap="round"/>${eyes(L.eye, L.eye2, ink, mood)}${mouth(ink, mood)}${front}${cap}${brows(h2, mood)}${marks(mood)}`;
 }
+// Daichi: broad shoulders, square jaw, swept-up quiff, headband, cheek plaster.
+const JAW = 'M57 88Q55 128 65 151Q82 171 100 174Q118 171 135 151Q145 128 143 88Q140 52 100 50Q60 52 57 88Z';
+function bigGolfer(mood, L) {
+  const ink = '#33203a', o = `stroke="${ink}" stroke-width="3.500" stroke-linejoin="round"`;
+  return `<path d="M52 66L22 74L8 92L26 92L18 112L40 100L56 82Z" fill="${L.cap}" ${o}/><path d="M50 106L46 86L34 68L49 62L38 36L61 43L62 14L84 29L99 5L113 26L136 9L137 35L161 28L152 55L167 65L154 86L150 106Z" fill="${L.hair2}" ${o}/>
+    <path d="M4 214Q10 174 74 166L100 188L126 166Q190 174 196 214Z" fill="${L.top}" ${o}/><path d="M4 214Q10 174 74 166L80 172Q54 184 50 214Z M196 214Q190 174 126 166L120 172Q146 184 150 214Z" fill="${L.yoke}" ${o}/>
+    <path d="M78 154h44v22q-22 16-44 0z" fill="${L.skin}" stroke="${ink}" stroke-width="3"/><path d="M79 163q21 15 42 0v7q-21 13-42 0z" fill="${L.sh}" opacity=".75"/><path d="M70 168L100 198L130 168L140 176L106 214H94L60 176Z" fill="${L.trim}" stroke="${ink}" stroke-width="3" stroke-linejoin="round"/>
+    <g fill="${L.skin}" stroke="${ink}" stroke-width="3"><ellipse cx="55" cy="115" rx="9" ry="13"/><ellipse cx="145" cy="115" rx="9" ry="13"/></g>
+    <path d="${JAW}" fill="${L.skin}" stroke="${ink}" stroke-width="3.500"/><path d="M59 90Q100 68 141 90L142 72Q100 48 58 72Z" fill="${L.sh}" opacity=".5"/>${mood === 'shock' || mood === 'broken' ? '<path d="M59 84Q100 66 141 84L139 104Q100 92 61 104Z" fill="#8d8be0" opacity=".35"/>' : ''}
+    <g fill="#ff6f6a" opacity="${mood === 'happy' || mood === 'angry' ? 0.55 : 0.28}"><ellipse cx="67" cy="137" rx="9" ry="5"/><ellipse cx="133" cy="137" rx="9" ry="5"/></g><path d="M100 126l-4 9h6" fill="none" stroke="#a85f4a" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M52 78L52 116L60 108L64 80Z M148 78L148 116L140 108L136 80Z" fill="${L.hair2}" stroke="${ink}" stroke-width="3" stroke-linejoin="round"/>${eyes(L.eye, L.eye2, ink, mood)}${mouth(ink, mood)}
+    <g transform="translate(131 139) rotate(-20)"><rect x="-13" y="-5" width="26" height="10" rx="4" fill="#fff3d0" stroke="${ink}" stroke-width="2.200"/><path d="M-4-4v8M4-4v8" stroke="${ink}" stroke-width="1.300" opacity=".6"/></g>
+    <path d="M49 72L45 46L63 51L66 23L86 38L103 12L113 35L135 20L134 43L156 42L151 72Q100 50 49 72Z" fill="${L.hair}" ${o}/><path d="M72 48L74 36M96 40L102 26M120 44L128 32" stroke="#fff" stroke-width="4.500" opacity=".4" fill="none" stroke-linecap="round"/>
+    <path d="M48 61Q100 41 152 61L153 78Q100 57 47 78Z" fill="${L.cap}" ${o}/><circle cx="100" cy="59" r="6.500" fill="${L.top}"/><path d="M116 44Q110 66 122 82Q124 66 134 54Z" fill="${L.hair}" stroke="${ink}" stroke-width="3" stroke-linejoin="round"/>${brows(L.hair2, mood, 7.5)}${marks(mood)}`;
+}
 function spirit(mood, form) {
   const S = { sakura: { ink: '#3a1f3f', hair: '#7be08a', hair2: '#3aa86a', skin: '#fff0ea', e: '#ff4f93', e2: '#ffb0d0', a: '#ff8fbf', a2: '#ffd3e4', robe: '#ffffff', orn: 'petal' }, storm: { ink: '#1b2140', hair: '#8fd3ff', hair2: '#3f78c9', skin: '#eef3ff', e: '#f3b52a', e2: '#ffe99a', a: '#ffd34d', a2: '#fff3b8', robe: '#2f4c86', orn: 'bolt' }, neon: { ink: '#14083a', hair: '#c06bff', hair2: '#5a2ad0', skin: '#f3e4ff', e: '#22e6f0', e2: '#c4ffff', a: '#ff4fd8', a2: '#5ff4ff', robe: '#1d1160', orn: 'neon' } }[form];
   const k = S.ink, pw = mood === 'power';
@@ -55,10 +70,11 @@ function spirit(mood, form) {
 const GL = {
   hana: { skin: '#ffe3d2', hair: '#ff9455', hair2: '#d9532c', top: '#fff', trim: '#ff5f92', cap: '#ff5f92', eye: '#1fa878', eye2: '#a6f5c8', fem: 1 },
   ren: { skin: '#ffe0cb', hair: '#46589a', hair2: '#232c57', top: '#24c0c4', trim: '#fff', cap: '#fff', eye: '#d8862a', eye2: '#ffe08a', fem: 0 },
+  daichi: { skin: '#f3bf98', sh: '#cf8464', hair: '#7a4a35', hair2: '#432630', top: '#e23b35', yoke: '#3b3257', trim: '#ffc83d', cap: '#fff', eye: '#2f7fe0', eye2: '#a8dcff', big: 1 },
 };
 const cache = {};
 export function portrait(who, mood = 'calm', form = 'sakura') {
   const key = who + mood + form; if (cache[key]) return cache[key];
-  const body = who === 'spirit' ? spirit(mood, form) : golfer(mood, GL[who]);
+  const body = who === 'spirit' ? spirit(mood, form) : (GL[who].big ? bigGolfer : golfer)(mood, GL[who]);
   return (cache[key] = `<svg viewBox="0 0 200 210" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`);
 }

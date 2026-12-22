@@ -8,6 +8,7 @@ const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const LOOKS = {
   hana: { skin: '#ffd9c2', hair: '#ff8a4c', hair2: '#e0592f', top: '#ffffff', trim: '#ff5f92', bottom: '#3b5bd6', sock: '#ffffff', shoe: '#ff5f92', eye: '#1fa878', cap: '#ff5f92', fem: 1 },
   ren: { skin: '#fdd3b8', hair: '#33406f', hair2: '#1d2547', top: '#24c0c4', trim: '#ffffff', bottom: '#2b2f4a', sock: '#2b2f4a', shoe: '#ffffff', eye: '#d8862a', cap: '#ffffff', fem: 0 },
+  daichi: { skin: '#efb58c', skinSh: '#f0b3a0', hair: '#7a4a35', hair2: '#432630', top: '#e23b35', yoke: '#3b3257', trim: '#ffc83d', bottom: '#f4e8cf', sock: '#f4e8cf', shoe: '#3b3257', belt: '#3b3257', eye: '#2f7fe0', cap: '#ffffff', fem: 0, big: 1, tall: 1.06 },
 };
 
 function drawFace(g, look, mood, blink) {
@@ -19,11 +20,12 @@ function drawFace(g, look, mood, blink) {
     else {
       const h = 33 * op; g.save(); g.beginPath(); g.ellipse(x, y, 22, h, 0, 0, 7); g.fillStyle = '#fff'; g.fill(); g.clip();
       g.fillStyle = look.eye; g.beginPath(); g.ellipse(x + s * -2, y + 3, 17, 27 * Math.min(1, op), 0, 0, 7); g.fill(); g.fillStyle = 'rgba(20,10,40,.55)'; g.fillRect(x - 26, y - 36, 52, 22); g.fillStyle = '#1a1024'; g.beginPath(); g.ellipse(x + s * -2, y + 3, 8, 13 * Math.min(1, op), 0, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x - 8, y - 9, 7, 0, 7); g.arc(x + 7, y + 13, 3.6, 0, 7); g.fill(); g.restore();
-      g.strokeStyle = ink_; g.lineWidth = 9; g.beginPath(); g.ellipse(x, y, 23, h, 0, Math.PI * 1.06, Math.PI * 1.94); g.stroke(); g.lineWidth = 7; g.beginPath(); g.moveTo(x + s * 21, y - h * 0.35); g.lineTo(x + s * 31, y - h * 0.6); g.stroke();
+      g.strokeStyle = ink_; g.lineWidth = 9; g.beginPath(); g.ellipse(x, y, 23, h, 0, Math.PI * 1.06, Math.PI * 1.94); g.stroke(); g.lineWidth = 7; g.beginPath(); g.moveTo(x + s * 21, y - h * 0.35); g.lineTo(x + s * 31, y - h * 0.6); if (!look.big) g.stroke();
     }
-    g.strokeStyle = look.hair2; g.lineWidth = 7; const by = y - 48; g.beginPath(); g.moveTo(x - s * 18, by + M[1] * 13); g.quadraticCurveTo(x, by - 5, x + s * 22, by - M[1] * 9); g.stroke();
+    g.strokeStyle = look.hair2; g.lineWidth = look.big ? 12 : 7; const by = y - 48; g.beginPath(); g.moveTo(x - s * 18, by + M[1] * 13); g.quadraticCurveTo(x, by - 5, x + s * 22, by - M[1] * 9); g.stroke();
     g.fillStyle = 'rgba(255,110,120,.35)'; g.beginPath(); g.ellipse(x + s * 13, y + 45, 15, 8, 0, 0, 7); g.fill();
   }
+  if (look.big) { g.save(); g.translate(182, 178); g.rotate(-0.35); g.fillStyle = '#fff3d0'; g.strokeStyle = ink_; g.lineWidth = 3; g.beginPath(); g.rect(-17, -7, 34, 14); g.fill(); g.stroke(); g.restore(); }
   g.strokeStyle = '#d58a7c'; g.lineWidth = 5; g.beginPath(); g.moveTo(125, 162); g.lineTo(122, 170); g.lineTo(129, 171); g.stroke();
   g.strokeStyle = ink_; g.lineWidth = 5; const my = 194; g.beginPath();
   if (M[2] === 'smile') { g.arc(128, my - 12, 16, 0.5, 2.64); g.stroke(); } else if (M[2] === 'flat') { g.moveTo(116, my); g.lineTo(141, my - 2); g.stroke(); } else if (M[2] === 'open') { g.moveTo(108, my - 10); g.quadraticCurveTo(128, my - 4, 148, my - 10); g.quadraticCurveTo(142, my + 18, 128, my + 18); g.quadraticCurveTo(114, my + 18, 108, my - 10); g.fillStyle = '#c23a4c'; g.fill(); g.stroke(); } else if (M[2] === 'o') { g.ellipse(128, my, 10, 14, 0, 0, 7); g.fillStyle = '#a03044'; g.fill(); g.stroke(); } else if (M[2] === 'grit') { g.rect(110, my - 8, 36, 14); g.fillStyle = '#fff'; g.fill(); g.stroke(); g.beginPath(); g.moveTo(110, my - 1); g.lineTo(146, my - 1); g.stroke(); } else { g.arc(128, my + 14, 15, 3.6, 5.8); g.stroke(); }
@@ -34,17 +36,18 @@ const X = v(1), Y = v(0, 1), T1 = v(), T2 = v(), T3 = v(), Q1 = new THREE.Quater
 export class Golfer {
   constructor(name) {
     const L = (this.L = LOOKS[name]); this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
-    const mt = (c, o = {}) => toon({ color: c, rim: 0.3, shade: c === L.skin ? '#f6bcb8' : '#a79fd6', ...o }), I = (g, m, w = 1.7) => inked(g, m, w, 0.028, '#2b1a33');
-    this.parts = {}; const P = this.parts, fem = L.fem;
+    const mt = (c, o = {}) => toon({ color: c, rim: 0.3, shade: c === L.skin ? L.skinSh || '#f6bcb8' : '#a79fd6', ...o }), I = (g, m, w = 1.7) => inked(g, m, w, 0.028, '#2b1a33');
+    this.parts = {}; const P = this.parts, fem = L.fem, big = L.big, B = big ? 1.15 : 1; this.size = L.tall || 1; this.root.scale.setScalar(this.size); // B: limb and torso bulk
     // torso (built about chest origin at y=0 → waist -0.42)
-    const prof = fem ? [[0.0, -0.4], [0.1, -0.4], [0.114, -0.3], [0.135, -0.16], [0.17, -0.02], [0.158, 0.1], [0.075, 0.18], [0.0, 0.19]] : [[0, -0.4], [0.115, -0.4], [0.136, -0.3], [0.165, -0.15], [0.195, 0.0], [0.185, 0.11], [0.08, 0.19], [0, 0.2]];
-    const tg = new THREE.LatheGeometry(prof.map((p) => new THREE.Vector2(p[0], p[1])), 20); tg.scale(1.18, 1, 0.78); P.chest = new THREE.Group(); P.chest.add(I(tg, mt(L.top)));
-    const trim = I(new THREE.TorusGeometry(0.082, 0.024, 8, 18).rotateX(Math.PI / 2).translate(0, 0.17, 0), mt(L.trim), 1.2); P.chest.add(trim);
-    const stripe = I(new THREE.LatheGeometry([[fem ? 0.129 : 0.156, -0.2], [fem ? 0.153 : 0.179, -0.1]].map((p) => new THREE.Vector2(...p)), 20).scale(1.2, 1, 0.81), mt(L.trim), 0); stripe.children[0].visible = false; P.chest.add(stripe);
+    const prof = fem ? [[0.0, -0.4], [0.1, -0.4], [0.114, -0.3], [0.135, -0.16], [0.17, -0.02], [0.158, 0.1], [0.075, 0.18], [0.0, 0.19]] : big ? [[0, -0.36], [0.108, -0.36], [0.134, -0.27], [0.167, -0.14], [0.195, 0.0], [0.185, 0.11], [0.08, 0.19], [0, 0.2]] : [[0, -0.4], [0.115, -0.4], [0.136, -0.3], [0.165, -0.15], [0.195, 0.0], [0.185, 0.11], [0.08, 0.19], [0, 0.2]];
+    const tg = new THREE.LatheGeometry(prof.map((p) => new THREE.Vector2(p[0], p[1])), 20); tg.scale(1.18 * B, 1, 0.78 * B); P.chest = new THREE.Group(); P.chest.add(I(tg, mt(L.top)));
+    const trim = I(new THREE.TorusGeometry(big ? 0.104 : 0.082, big ? 0.028 : 0.024, 8, 18).rotateX(Math.PI / 2).translate(0, big ? 0.182 : 0.17, 0), mt(L.trim), 1.2); P.chest.add(trim);
+    const stripe = I(new THREE.LatheGeometry([[fem ? 0.129 : 0.156, -0.2], [fem ? 0.153 : 0.179, -0.1]].map((p) => new THREE.Vector2(...p)), 20).scale(1.2, 1, 0.81), mt(L.trim), 0); stripe.children[0].visible = false; if (!big) P.chest.add(stripe);
+    if (big) P.chest.add(I(new THREE.LatheGeometry([[0.199, -0.01], [0.201, 0.03], [0.191, 0.113], [0.084, 0.196]].map((p) => new THREE.Vector2(...p)), 20).scale(1.18 * B, 1, 0.78 * B), mt(L.yoke), 1)); // raglan yoke
     this.body.add(P.chest);
     P.hips = new THREE.Group(); this.body.add(P.hips);
     if (fem) { const sk = new THREE.CylinderGeometry(0.152, 0.325, 0.34, 28, 3, true), p = sk.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + 0.07 * Math.sin(a * 11) * (0.17 - p.getY(i)) * 3; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k * 0.92); } sk.computeVertexNormals(); sk.translate(0, -0.06, 0); P.hips.add(I(sk, mt(L.bottom, { side: THREE.DoubleSide }))); P.hips.add(I(new THREE.CylinderGeometry(0.153, 0.157, 0.05, 20).translate(0, 0.1, 0), mt('#ffffff'), 1)); }
-    else { P.hips.add(I(new THREE.SphereGeometry(0.18, 18, 12).scale(1.02, 0.85, 0.85), mt(L.bottom))); P.hips.add(I(new THREE.CylinderGeometry(0.172, 0.176, 0.05, 20).scale(1, 1, 0.82).translate(0, 0.09, 0), mt('#ffffff'), 1)); }
+    else { P.hips.add(I(new THREE.SphereGeometry(0.18, 18, 12).scale(1.02 * B, 0.85, 0.85 * B), mt(L.bottom))); P.hips.add(I(new THREE.CylinderGeometry(0.172, 0.176, 0.05, 20).scale(B, 1, 0.82 * B).translate(0, 0.09, 0), mt(L.belt || '#ffffff'), 1)); }
     // head
     const H = (P.head = new THREE.Group()); H.scale.setScalar(1.2); this.body.add(H);
     const hg = new THREE.SphereGeometry(0.168, 28, 22), hp = hg.attributes.position; for (let i = 0; i < hp.count; i++) { const y = hp.getY(i) / 0.168; if (y < 0) { const k = 1 + y * 0.38 * (0.4 + -y * 0.6); hp.setX(i, hp.getX(i) * k); hp.setZ(i, hp.getZ(i) * (1 + y * 0.18)); hp.setY(i, hp.getY(i) * 1.12); } } hg.computeVertexNormals(); H.add(I(hg, mt(L.skin)));
@@ -57,17 +60,26 @@ export class Golfer {
     const hs = [{ g: new THREE.SphereGeometry(0.187, 22, 14, 0, 6.3, 0, 1.75).rotateX(-0.42).translate(0, 0.012, -0.012), c: L.hair }];
     const bang = (x, l, tilt) => spike(x, 0.105, 0.148 - x * x * 4, tilt, -1, 0.1, l * 0.62, 0.042);
     if (fem) hs.push(bang(-0.1, 0.17, -0.25), bang(-0.05, 0.14, 0.15), bang(0.01, 0.12, 0.2), bang(0.06, 0.15, 0.1), bang(0.11, 0.18, 0.25), spike(-0.165, 0.05, 0.06, -0.12, -1, 0.05, 0.3, 0.045), spike(0.165, 0.05, 0.06, 0.12, -1, 0.05, 0.3, 0.045));
-    else { hs.push(bang(-0.11, 0.17, -0.3), bang(-0.05, 0.19, 0.3), bang(0.02, 0.15, 0.35), bang(0.08, 0.17, -0.1), bang(0.13, 0.15, 0.3)); for (const [a, b, c, d, e, f, l] of [[-0.06, 0.16, 0.0, -0.4, 1, -0.2, 0.13], [0.06, 0.16, 0.0, 0.5, 1, -0.1, 0.14], [-0.13, 0.09, -0.1, -1, 0.5, -0.5, 0.15], [0.13, 0.09, -0.1, 1, 0.5, -0.5, 0.15], [0, 0.12, -0.14, 0, 0.7, -1, 0.17], [-0.17, -0.02, 0.03, -0.4, -1, 0.1, 0.12], [0.17, -0.02, 0.03, 0.4, -1, 0.1, 0.12], [0, 0.16, -0.05, 0.1, 1, -0.5, 0.17], [-0.1, 0.13, -0.05, -0.7, 0.9, -0.3, 0.17], [0.1, 0.13, -0.05, 0.75, 0.8, -0.3, 0.18], [-0.15, 0.03, -0.07, -1, 0.1, -0.6, 0.16], [0.15, 0.03, -0.07, 1, 0.1, -0.6, 0.16], [0, 0.05, -0.17, 0.1, 0.2, -1, 0.18], [-0.08, -0.05, -0.16, -0.3, -0.5, -1, 0.15], [0.08, -0.05, -0.16, 0.3, -0.5, -1, 0.15]]) hs.push(spike(a, b, c, d, e, f, l * 0.85, 0.075)); }
+    else if (big) { // undercut sides + swept-up quiff
+      hs[0].g.dispose(); hs[0] = { g: new THREE.SphereGeometry(0.187, 22, 14, 0, 6.3, 0, 1.3).rotateX(-0.3).translate(0, 0.014, -0.01), c: L.hair }; hs.push({ g: new THREE.SphereGeometry(0.18, 22, 14, 0, 6.3, 0, 1.7).rotateX(-0.85).translate(0, 0.008, -0.012), c: L.hair2 });
+      for (const [a, b, c, d, e, f, l, r] of [[-0.09, 0.11, 0.1, -0.5, 1, 0.55, 0.17, 0.07], [-0.03, 0.125, 0.115, -0.1, 1, 0.6, 0.22, 0.078], [0.04, 0.125, 0.115, 0.3, 1, 0.55, 0.21, 0.078], [0.1, 0.105, 0.095, 0.7, 1, 0.45, 0.16, 0.07], [-0.1, 0.12, 0.02, -0.7, 1, 0, 0.17, 0.075], [0, 0.15, 0.03, 0.1, 1, 0.1, 0.21, 0.085], [0.1, 0.12, 0.02, 0.75, 1, 0, 0.17, 0.075], [-0.07, 0.13, -0.07, -0.5, 1, -0.5, 0.17, 0.08], [0.07, 0.13, -0.07, 0.5, 1, -0.5, 0.17, 0.08], [0, 0.1, -0.13, 0, 0.8, -1, 0.16, 0.08]]) hs.push(spike(a, b, c, d, e, f, l, r));
+      hs.push(spike(0.045, 0.11, 0.165, 0.5, -1, 0.12, 0.1, 0.03)); // one lock over the band
+    } else { hs.push(bang(-0.11, 0.17, -0.3), bang(-0.05, 0.19, 0.3), bang(0.02, 0.15, 0.35), bang(0.08, 0.17, -0.1), bang(0.13, 0.15, 0.3)); for (const [a, b, c, d, e, f, l] of [[-0.06, 0.16, 0.0, -0.4, 1, -0.2, 0.13], [0.06, 0.16, 0.0, 0.5, 1, -0.1, 0.14], [-0.13, 0.09, -0.1, -1, 0.5, -0.5, 0.15], [0.13, 0.09, -0.1, 1, 0.5, -0.5, 0.15], [0, 0.12, -0.14, 0, 0.7, -1, 0.17], [-0.17, -0.02, 0.03, -0.4, -1, 0.1, 0.12], [0.17, -0.02, 0.03, 0.4, -1, 0.1, 0.12], [0, 0.16, -0.05, 0.1, 1, -0.5, 0.17], [-0.1, 0.13, -0.05, -0.7, 0.9, -0.3, 0.17], [0.1, 0.13, -0.05, 0.75, 0.8, -0.3, 0.18], [-0.15, 0.03, -0.07, -1, 0.1, -0.6, 0.16], [0.15, 0.03, -0.07, 1, 0.1, -0.6, 0.16], [0, 0.05, -0.17, 0.1, 0.2, -1, 0.18], [-0.08, -0.05, -0.16, -0.3, -0.5, -1, 0.15], [0.08, -0.05, -0.16, 0.3, -0.5, -1, 0.15]]) hs.push(spike(a, b, c, d, e, f, l * 0.85, 0.075)); }
     H.add(I(merge(hs), mt('#fff', { vc: 1, rim: 0.45 })));
+    if (big) { // headband, its knot and two tails that ride the wind
+      H.add(I(new THREE.CylinderGeometry(0.187, 0.193, 0.044, 26, 1, true).rotateX(-0.2).translate(0, 0.07, -0.006), mt(L.cap, { side: THREE.DoubleSide }), 1.2)); H.add(I(new THREE.SphereGeometry(0.018, 12, 8).scale(1, 1, 0.4).translate(0, 0.106, 0.184), mt(L.top), 0.8));
+      this.band = new THREE.Group(); this.band.position.set(0, 0.035, -0.195); H.add(this.band); this.band.add(I(new THREE.SphereGeometry(0.03, 10, 8), mt(L.cap), 1)); this.bandSeg = [];
+      for (const s of [-1, 1]) { let par = this.band; for (let i = 0; i < 4; i++) { const q = new THREE.Group(); q.position.set(i ? 0 : s * 0.018, i ? -0.07 : 0, 0); q.add(I(new THREE.BoxGeometry(0.036 + i * 0.004, 0.078, 0.01).translate(0, -0.038, 0), mt(L.cap), 1)); q.userData = { s, i }; par.add(q); this.bandSeg.push(q); par = q; } }
+    }
     // visor
-    H.add(I(new THREE.CylinderGeometry(0.183, 0.192, 0.045, 24, 1, true).rotateX(-0.2).translate(0, 0.092, -0.008), mt(L.cap, { side: THREE.DoubleSide }), 1.2)); const br = new THREE.CylinderGeometry(0.2, 0.2, 0.014, 20, 1, false, -1.05, 2.1); br.scale(1, 1, 1.22).rotateX(-0.12).translate(0, 0.106, 0.04); H.add(I(br, mt(L.cap, { side: THREE.DoubleSide }), 1.2));
+    else { H.add(I(new THREE.CylinderGeometry(0.183, 0.192, 0.045, 24, 1, true).rotateX(-0.2).translate(0, 0.092, -0.008), mt(L.cap, { side: THREE.DoubleSide }), 1.2)); const br = new THREE.CylinderGeometry(0.2, 0.2, 0.014, 20, 1, false, -1.05, 2.1); br.scale(1, 1, 1.22).rotateX(-0.12).translate(0, 0.106, 0.04); H.add(I(br, mt(L.cap, { side: THREE.DoubleSide }), 1.2)); }
     if (fem) { this.tail = new THREE.Group(); this.tail.position.set(0, 0.09, -0.18); H.add(this.tail); this.tailSeg = []; let par = this.tail; for (let i = 0; i < 5; i++) { const s = new THREE.Group(); s.position.y = i ? -0.115 : 0; const r = [0.06, 0.078, 0.072, 0.054, 0.034][i], g = new THREE.SphereGeometry(r, 12, 9).scale(0.95, 1.25, 0.9).translate(0, -0.06, 0); if (i === 4) { g.dispose(); const c = new THREE.ConeGeometry(0.042, 0.17, 8).rotateX(Math.PI).translate(0, -0.08, 0); s.add(I(c, mt(L.hair2), 1.5)); } else s.add(I(g, mt(i > 2 ? L.hair2 : L.hair), 1.5)); par.add(s); this.tailSeg.push(s); par = s; } this.tail.add(I(new THREE.TorusGeometry(0.035, 0.02, 8, 12), mt(L.trim), 1)); }
-    P.neck = this.seg(0.05, 0.05, mt(L.skin));
+    P.neck = this.seg(0.05 * B * B, 0.05 * B * B, mt(L.skin));
     // limbs
-    P.ua = [0, 1].map(() => this.seg(0.052, 0.043, mt(L.skin))); P.sl = [0, 1].map(() => this.seg(0.076, 0.07, mt(L.top))); P.fa = [0, 1].map(() => this.seg(0.043, 0.034, mt(L.skin)));
-    P.hand = [0, 1].map((i) => { const h = I(new THREE.SphereGeometry(0.048, 12, 10), mt(i ? '#ffffff' : L.skin)); this.body.add(h); return h; });
-    P.th = [0, 1].map(() => this.seg(fem ? 0.082 : 0.09, 0.062, mt(fem ? L.skin : L.bottom))); P.sh = [0, 1].map(() => this.seg(0.062, 0.042, mt(L.sock))); P.kn = [0, 1].map(() => { const m = I(new THREE.SphereGeometry(0.062, 12, 10), mt(fem ? L.skin : L.bottom), 1.2); this.body.add(m); return m; });
-    P.foot = [0, 1].map(() => { const g = new THREE.SphereGeometry(0.075, 14, 10).scale(0.85, 0.72, 1.7).translate(0, 0.045, 0.05), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setY(i, 0); g.computeVertexNormals(); const f = I(g, mt(L.shoe)); this.body.add(f); return f; });
+    P.ua = [0, 1].map(() => this.seg(0.052 * B, 0.043 * B, mt(L.skin))); P.sl = [0, 1].map(() => this.seg(0.076 * B, 0.07 * B, mt(L.yoke || L.top))); P.fa = [0, 1].map(() => this.seg(0.043 * B, 0.034 * B, mt(L.skin))); if (big) P.wb = [0, 1].map(() => this.seg(0.049, 0.049, mt(L.trim)));
+    P.hand = [0, 1].map((i) => { const h = I(new THREE.SphereGeometry(0.048 * B, 12, 10), mt(i ? '#ffffff' : L.skin)); this.body.add(h); return h; });
+    P.th = [0, 1].map(() => this.seg(fem ? 0.082 : 0.09 * B, 0.062 * B, mt(fem ? L.skin : L.bottom))); P.sh = [0, 1].map(() => this.seg(0.062 * B, 0.042 * B * B, mt(L.sock))); P.kn = [0, 1].map(() => { const m = I(new THREE.SphereGeometry(0.062 * B, 12, 10), mt(fem ? L.skin : L.bottom), 1.2); this.body.add(m); return m; });
+    P.foot = [0, 1].map(() => { const g = new THREE.SphereGeometry(0.075, 14, 10).scale(0.85 * B, 0.72, 1.7).translate(0, 0.045, 0.05), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setY(i, 0); g.computeVertexNormals(); const f = I(g, mt(L.shoe)); this.body.add(f); return f; });
     // club
     const C = (P.club = new THREE.Group()); this.body.add(C); this.shaft = I(new THREE.CylinderGeometry(0.009, 0.007, 1, 6).translate(0, -0.5, 0), mt('#e8eef8'), 1); C.add(this.shaft); C.add(I(new THREE.CylinderGeometry(0.016, 0.013, 0.26, 8).translate(0, 0.02, 0), mt('#2b2440'), 1));
     this.heads = { driver: I(new THREE.SphereGeometry(0.075, 14, 10).scale(0.85, 0.62, 1.15).translate(0, 0.02, 0.055), mt('#ff4f6d', { spec: 1 })), iron: I(new THREE.BoxGeometry(0.022, 0.075, 0.105).translate(0, 0.02, 0.05), mt('#dfe8f5', { spec: 1 })), wedge: I(new THREE.BoxGeometry(0.026, 0.092, 0.11).rotateZ(-0.6).translate(0, 0.025, 0.05), mt('#ffe08a', { spec: 1 })), putter: I(new THREE.BoxGeometry(0.03, 0.035, 0.15).translate(0, 0.0, 0.05), mt('#9ff0ff', { spec: 1 })) }; for (const k in this.heads) C.add(this.heads[k]);
@@ -106,7 +118,7 @@ export class Golfer {
     const neck = v(0, 0.17, 0).applyQuaternion(cq).add(chest), headP = v(0, 0.255, lerp(0.05, 0.02, R)).applyAxisAngle(X, lean * 0.7).add(v(0, 0.17, 0).applyQuaternion(cq)).add(chest); P.head.position.copy(headP); this.link(P.neck, neck, headP.clone().lerp(neck, 0.3));
     const look = smooth(0.35, 0.9, th); P.head.rotation.set(0, 0, 0, 'YXZ'); P.head.rotation.y = lerp(lerp(bk * -0.12, 1.45, look) + wag * 0.25 * (putt ? 1.2 : 1), rn === 'cheer' ? 0.5 : 0.25, R); P.head.rotation.x = lerp(lerp(0.52, -0.08, look), slump * 0.6 - (rn === 'cheer' ? 0.15 : 0) + 0.05, R);
     // swing plane
-    const C = v(0, chest.y + 0.08, chest.z), ballZ = this.ballZ(), e1 = v(0, 0.05 - C.y, ballZ - C.z).normalize(), Rh = putt ? 0.58 : 0.6;
+    const C = v(0, chest.y + 0.08, chest.z), ballZ = this.reach(), e1 = v(0, 0.05 - C.y, ballZ - C.z).normalize(), Rh = putt ? 0.58 : 0.6;
     const a = putt ? s * 0.4 : s < 0 ? -easeInOut(bk) * 2.45 : th * 2.7, cock = putt ? 0 : s < 0 ? -smooth(0.1, 1, bk) * 1.55 : smooth(0.12, 1, th) * 1.75;
     const up = putt ? 0 : (s < 0 ? bk : th) * 0.16; // steepen at the ends
     const E = v(0, e1.y, e1.z * (1 - up * 1.6)).normalize();
@@ -120,8 +132,8 @@ export class Golfer {
     if (rn === 'cheer') { lh.set(0.26, chest.y + 0.52 + Math.sin(p.rt * 14) * 0.05, 0.14); rh.set(-0.34, chest.y - 0.1, 0.25); rcd.set(-0.4, 1, 0.1).normalize(); } else if (rn === 'sad') { lh.set(0.16, chest.y - 0.5, 0.2); rh.set(-0.18, chest.y - 0.5, 0.2); } else if (rn === 'think') { lh.set(0.05, chest.y + 0.12, 0.25); rh.set(-0.22, chest.y - 0.36, 0.16); } else if (rn === 'shiver') { lh.set(-0.13, chest.y - 0.05, 0.2); rh.set(0.13, chest.y - 0.12, 0.21); rcd.set(0.2, -1, 0.1).normalize(); } else if (rn === 'point') { lh.set(0.62, chest.y + 0.12, 0.2); }
     const hR = hands.clone().addScaledVector(cd, 0.05).lerp(rh, R), hL = hands.clone().addScaledVector(cd, -0.045).lerp(lh, R);
     for (let i = 0; i < 2; i++) { // 0 right(-x) 1 left(+x)
-      const sd = i ? 1 : -1, sw = this.L.fem ? 0.175 : 0.205, sho = v(sd * sw, 0.07, 0).applyQuaternion(cq).add(chest), h = i ? hL : hR, hint = v(sd * 0.55, -0.8, -0.35 - R * 0.3).applyAxisAngle(Y, twist * rs * 0.6), el = this.ik(sho, h, 0.31, 0.31, hint, T3).clone();
-      this.link(P.ua[i], sho, el); this.link(P.sl[i], sho, sho.clone().lerp(el, 0.55)); this.link(P.fa[i], el, h); P.hand[i].position.copy(h);
+      const sd = i ? 1 : -1, sw = this.L.fem ? 0.175 : this.L.big ? 0.238 : 0.205, sho = v(sd * sw, 0.07, 0).applyQuaternion(cq).add(chest), h = i ? hL : hR, hint = v(sd * 0.55, -0.8, -0.35 - R * 0.3).applyAxisAngle(Y, twist * rs * 0.6), el = this.ik(sho, h, 0.31, 0.31, hint, T3).clone();
+      this.link(P.ua[i], sho, el); this.link(P.sl[i], sho, sho.clone().lerp(el, 0.55)); this.link(P.fa[i], el, h); P.hand[i].position.copy(h); if (P.wb) this.link(P.wb[i], h.clone().lerp(el, 0.16), h.clone().lerp(el, 0.34));
       const hj = v(sd * 0.09, -0.04, 0).applyAxisAngle(Y, hipT * rs * 0.8).add(hip), wide = this.club === 'driver' ? 0.23 : putt ? 0.15 : 0.19; const f = v(sd * lerp(wide, 0.13, R), 0.07 + jump * (rn === 'cheer' ? 1 : 0), 0); let heel = 0, fy = sd * 0.25;
       if (!i && !putt) { heel = smooth(0.25, 1, th) * rs; f.y += heel * 0.12; f.x += heel * 0.05; f.z += heel * 0.03; fy = lerp(-0.25, 1.3, heel); }
       const kn = this.ik(hj, f, 0.42, 0.42, v(sd * 0.18 + (i ? 0 : heel), 0, 1), T3).clone(); this.link(P.th[i], hj, kn); this.link(P.sh[i], kn, f); P.kn[i].position.copy(kn); P.foot[i].position.set(f.x, f.y - 0.07 - heel * 0.03, f.z); P.foot[i].rotation.set(heel * 0.95, fy, 0, 'YXZ');
@@ -129,8 +141,11 @@ export class Golfer {
     P.club.position.copy(hands).lerp(rh, R).addScaledVector(cd, -0.08 * rs); T1.copy(cd).lerp(rcd, R).normalize(); P.club.quaternion.setFromUnitVectors(T2.set(0, -1, 0), T1); if (!putt) { Q1.setFromAxisAngle(T1, -a * 0.0); P.club.quaternion.premultiply(Q1); }
     this.headLocal = P.club.position.clone().addScaledVector(T1, this.clubLen);
     if (this.tail) { const w = U.uWind.value, gust = Math.min(1, w.length() / 12), yaw = this.root.rotation.y, lx = w.x * Math.cos(yaw) - w.y * Math.sin(yaw), lz = w.x * Math.sin(yaw) + w.y * Math.cos(yaw); this.tailSeg.forEach((q, i) => { q.rotation.x = (i ? 0.05 : 0.6) - lz * 0.018 + Math.sin(t * (2.2 + gust * 5) - i * 0.7) * (0.05 + gust * 0.1) - P.head.rotation.x * (i ? 0 : 0.7); q.rotation.z = lx * 0.03 + Math.sin(t * 1.9 - i * 0.6) * 0.06; }); }
+    if (this.band) { const w = U.uWind.value, gust = Math.min(1, w.length() / 12), yaw = this.root.rotation.y, lx = w.x * Math.cos(yaw) - w.y * Math.sin(yaw), lz = w.x * Math.sin(yaw) + w.y * Math.cos(yaw); for (const q of this.bandSeg) { const { s, i } = q.userData; q.rotation.x = (i ? 0.06 : 0.55 - P.head.rotation.x * 0.7) - lz * 0.02 + Math.sin(t * (2.6 + gust * 6) - i * 0.9 + s) * (0.07 + gust * 0.14); q.rotation.z = (i ? 0 : s * 0.28) + lx * 0.03 + Math.sin(t * 2.1 - i * 0.7 + s) * 0.06; } }
   }
-  ballZ() { return { driver: 0.86, iron: 0.72, wedge: 0.64, putter: 0.42 }[this.club]; }
+  // Distance to the ball: reach() in the golfer's own units, ballZ() in metres.
+  ballZ() { return this.reach() * this.size; }
+  reach() { return { driver: 0.86, iron: 0.72, wedge: 0.64, putter: 0.42 }[this.club]; }
   clubHeadWorld(out) { return out.copy(this.headLocal).applyMatrix4(this.root.matrixWorld); }
 }
 void ink; void clamp;

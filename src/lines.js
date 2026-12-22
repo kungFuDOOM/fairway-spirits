@@ -1,4 +1,10 @@
-// Dialogue. Spirit = the Course, ren = AI golfer, hana = player golfer.
+// Dialogue. Spirit = the Course, ren = AI golfer, hana / daichi = player golfers.
+// The golfers a player can pick. Cosmetic only: both swing with identical physics.
+export const HEROES = ['hana', 'daichi'];
+export const CAST = {
+  hana: { name: 'Hana Kazemori', short: 'Hana', tag: 'Light feet, loud heart', drive: 'SPIRIT DRIVE', col: '#ff4f8b', bio: 'Hana Kazemori plays three holes.' },
+  daichi: { name: 'Daichi Homura', short: 'Daichi', tag: 'Big swing, good manners', drive: 'QUAKE DRIVE', col: '#f0622a', talks: 1, bio: "Daichi Homura plays three holes. A groundskeeper's son, he greets the turf before he hits it." },
+};
 export const LINES = {
   spirit: {
     greet: { sakura: ['Welcome. Mind the grass. It minds you.'], storm: ['The sea is hungry today.'], neon: ['New shrine, same old grudge.'] },
@@ -10,6 +16,19 @@ export const LINES = {
     replan: ['Hm! Change of plan.', 'Saw that. New line.', 'Not falling for it.'], gale: ['The flag just flipped!', 'What is with this wind?!'], bunker: ['That was NOT there before!', 'Did the ground just open?!'], warp: ['Is the green... moving?!', 'Hey! HEY!'], growth: ['Trees?! Since when?!', 'It is growing at me!'], tempest: ['Now it rains. Of course.', 'My grip is slipping...'],
     good: ['Clean!', 'That is the one.', 'Felt perfect.'], bad: ['No no no...', 'Ugh. Come on.', 'This place hates me.'], low: ['Breathe. Just breathe...', 'Is the course laughing?'], cup: ['Let us go!', 'Read it all the way.'], broke: ['I... need to sit down.'],
   },
-  hana: { perfect: ['Nailed it!'], good: ['Yes! Go go go!'], bad: ['Eek!', 'Sorry, ball!'], spirit: ['With everything I have!'], counter: ['Not today!'], cup: ['In the hole!'] },
+  hana: { perfect: ['Nailed it!'], good: ['Yes! Go go go!'], bad: ['Eek!', 'Sorry, ball!'], spirit: ['With everything I have!'], counter: ['Not today!'], cup: ['In the hole!'],
+    calls: { perfect: 'PERFECT!', pure: 'PURE!', good: 'NICE SHOT!', roll: 'GOOD ROLL' },
+    hole: { under: (q) => `"${q}" Shibahime is sulking.`, par: () => 'An honest fight with the ground.', over: (q) => `Shibahime: "${q}"` },
+    round: { under: 'You played against the golf course, and the golf course blinked.', even: 'The Course respects you. Slightly.', over: 'The Course would love a rematch.' },
+  },
+  daichi: {
+    greet: { sakura: ['Good morning, turf! Pardon my spikes.'], storm: ['Big wind! Good. I brought big shoulders.'], neon: ['Even the grass glows! Beautiful!'] },
+    perfect: ['HA! Right in the bones!', 'Dad would frame that one.', 'Felt that in my boots!'], good: ['Go on, big fella!', 'That will do nicely!', 'Fly, you little rock!'], bad: ['Sorry, grass! My fault!', 'Oof. All elbow.', 'I will fix that divot!'],
+    gale: ['Whoa! Hold on to your hats!', 'That breeze has muscles!'], bunker: ['Hey! I just raked there!', 'Who ordered a beach?!'], warp: ['The floor is moving! Politely stop!', 'Greens should sit STILL!'], growth: ['I am NOT mowing that!', 'That tree was not on the map!'], tempest: ['Good for the roots. Bad for me!', 'Rain? I work in rain!'],
+    spirit: ['Stand back! Heavy lifting!', 'Shake the ground, not the hands!'], counter: ['I do not budge!', 'Heels in. Not today!'], cup: ['Thank you for having me!', 'Tucked in, safe and sound!'], land: ['Lovely spot. Thank you, turf!', 'See? We can be friends!'], miss: ['Fair play, Course. Fair play.', 'Okay. Deep breath. Bigger smile.'],
+    calls: { perfect: 'ROCK SOLID!', pure: 'TRUE ROLL!', good: 'BIG HIT!', roll: 'STEADY ROLL' },
+    hole: { under: (q) => `"${q}" Daichi bows to the green anyway.`, par: () => 'Daichi and the ground shake on it.', over: (q) => `Shibahime: "${q}" Daichi laughs and fixes a divot.` },
+    round: { under: 'Daichi beat the golf course, then thanked every hole by name.', even: 'The Course offers a nod. Daichi offers to mow.', over: 'Daichi is already asking the Course for a rematch.' },
+  },
 };
 export const pick = (a) => a[Math.floor(Math.random() * a.length)];

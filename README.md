@@ -1,6 +1,6 @@
 # Fairway Spirits
 
-An original anime golf game about the saying "you're playing against the golf course, not the other player". Play Hana, the golfer, against a living Course. Or play the Course, and break the golfer.
+An original anime golf game about the saying "you're playing against the golf course, not the other player". Pick a golfer, Hana or Daichi, and take on a living Course. Or play the Course, and break Ren, the rival golfer.
 
 Three handcrafted holes: **Sakura Fairway** (par 4), **Cliffside Tempest** (par 3), **Neon Shrine** (par 5).
 
@@ -15,6 +15,15 @@ It is a static site. No build is needed to play.
 
 The shipped files are `index.html`, `style.css`, `game.js` and `fonts/`. Everything else is source and tests. Needs a browser with WebGL 2.
 
+## Golfers
+
+Choose on the title screen (tap, click, or Tab and arrow keys). The choice is remembered.
+
+- **Hana Kazemori**: light feet, loud heart. Signature shot: Spirit Drive.
+- **Daichi Homura**: a groundskeeper's son with a big swing and good manners. Signature shot: Quake Drive.
+
+They differ in looks, portraits, callouts and dialogue. The physics are identical, and they share one best score.
+
 ## Controls
 
 **As the Golfer**
@@ -25,7 +34,7 @@ The shipped files are `index.html`, `style.css`, `game.js` and `fonts/`. Everyth
 | Aim | Drag the view, or ◀ ▶ | ← → (Shift = fine) |
 | Club | Tap a club | 1 to 4 |
 | Spin | Drag the dot on the ball | W A S D, Q resets |
-| Spirit Drive (full bar) | Tap SPIRIT DRIVE | E |
+| Spirit Drive / Quake Drive (full bar) | Tap SPIRIT DRIVE / QUAKE DRIVE | E |
 | Scout landing zone | Scout, or tap the map | V |
 | Counter the Course | Tap COUNTER! | Space |
 
@@ -51,6 +60,8 @@ npm test          # physics tests, then full rounds in headless Chrome
 npm run balance   # AI golfer vs idle / random / smart Course
 ```
 
+`node tests/browser.mjs [desktop|portrait|landscape|layout|picker] [golfer|daichi|course]` runs one part of the browser suite. Screenshots go to `tests/shots/`.
+
 `tests/browser.mjs` uses `/usr/bin/google-chrome`; set `CHROME` to use another binary.
 
 | File | Role |
@@ -59,7 +70,7 @@ npm run balance   # AI golfer vs idle / random / smart Course
 | `src/physics.js`, `world.js` | Ball flight and roll, wind, rain, summoned hazards |
 | `src/ai.js`, `turn.js` | Golfer planner, Course energy, scoring and composure rules |
 | `src/scene.js`, `gfx.js`, `sky.js`, `particles.js` | Cel-shaded three.js rendering |
-| `src/character.js`, `portraits.js`, `lines.js` | 3D golfers, SVG portraits, dialogue |
+| `src/character.js`, `portraits.js`, `lines.js` | 3D golfers, SVG portraits, cast list and dialogue |
 | `src/game.js`, `ui.js`, `audio.js` | Turn flow and cameras, HUD and screens, synthesised sound |
 
 Fonts: Bangers and M PLUS Rounded 1c (SIL Open Font License). Renderer: three.js (MIT).
