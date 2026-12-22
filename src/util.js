@@ -5,6 +5,7 @@ export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return 
 export const hyp = Math.hypot;
 export const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 export const wrapAngle = (a) => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
+export const easeIn = (t) => t * t * t;
 export const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 export const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 export const backOut = (t) => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };

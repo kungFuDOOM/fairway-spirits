@@ -13,6 +13,7 @@ import { Particles } from './particles.js';
 import { U, inked, toon } from './gfx.js';
 import { UI, fmt, name } from './ui.js';
 import { audio } from './audio.js';
+import { Opening } from './opening.js';
 import { LINES, CAST, HEROES, pick } from './lines.js';
 import { clamp, lerp, damp, hyp, yards, feet, dist as say, smooth, easeInOut, easeOut, wrapAngle } from './util.js';
 
@@ -42,7 +43,7 @@ export class Game {
     this.input(canvas); addEventListener('resize', () => this.resize()); if (window.visualViewport) visualViewport.addEventListener('resize', () => this.resize()); this.resize();
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing && !this.paused) this.pause(); if (audio.ctx) document.hidden ? audio.ctx.suspend() : audio.unlock(); });
   }
-  start() { this.toTitle(); let last = performance.now(); const loop = (n) => { requestAnimationFrame(loop); const raw = (n - last) / 1000; last = n; if (this.manual) return; this.adapt(raw); for (let i = 0; i < this.speed; i++) this.update(Math.min(raw, 0.05)); this.render(); }; requestAnimationFrame(loop); }
+  start() { if (store.get('fs-op', 0) || this.soft()) this.toTitle(); else this.toOpening(true); let last = performance.now(); const loop = (n) => { requestAnimationFrame(loop); const raw = (n - last) / 1000; last = n; if (this.manual) return; this.adapt(raw); for (let i = 0; i < this.speed; i++) this.update(Math.min(raw, 0.05)); this.render(); }; requestAnimationFrame(loop); }
   resize() { const w = innerWidth, h = innerHeight; if (this.W2 && (w !== this.W2 || h !== this.H2)) this.letGo(); this.W2 = w; this.H2 = h; this.r.setPixelRatio(this.pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.lines.width = w; this.lines.height = h; }
   adapt(dt) { if (dt > 1.5 || document.hidden) return; this.fps = lerp(this.fps, 1 / Math.max(dt, 0.001), 0.03); this.adT = (this.adT || 0) + dt; if (this.adT > 3) { this.adT = 0; const lo = Math.min(1, window.devicePixelRatio || 1) * 0.7; if (this.fps < 42 && this.pr > lo) { this.pr = Math.max(lo, this.pr * 0.82); this.resize(); } } }
 
@@ -146,12 +147,17 @@ export class Game {
     if (this.HS) this.HS.dispose(); this.hi = i; const h = HOLES[i], d = DIFF[this.diff], W = (this.W = new World({ ...h, wind: { angle: h.wind.angle + (Math.random() - 0.5) * 0.9, speed: h.wind.speed * d.wind } }));
     this.HS = new HoleScene(W); this.scene.add(this.HS.group); this.P.theme(h.id); this.P.p = []; this.form = FORM[h.id]; this.ball = teeBall(W); this.trail.set([]); this.arc.set([]); this.flow.set([]); this.tr = []; this.ui.mapBase(W); this.r.compile(this.scene, this.cam);
   }
+  // The anime opening. First visit: behind a tap-to-start gate. After that: from the title screen.
+  toOpening(gate) {
+    if (this.op) return; this.cancel(); this.playing = false; this.paused = false; this.mode = null; this.state = 'opening'; this.rig = null; this.ui.show(false); this.ui.closeScreen(); this.ui.hud.inert = true;
+    const op = (this.op = new Opening(this, () => { store.set('fs-op', 1); this.op = null; this.ui.hud.inert = false; this.toTitle(); })); if (gate) op.gate(); else op.play();
+  }
   toTitle() {
     this.cancel(); this.playing = false; this.paused = false; this.mode = null; this.state = 'title'; audio.theme = 'title'; this.ui.show(false); if (!this.HS || this.hi !== 0 || this.W.bunkers.length || this.W.patches.length) this.loadHole(0);
     this.ball = teeBall(this.W); this.showHero(); this.titleT = 0; let snap = true; this.aim = 0;
     this.rig = (dt) => { this.titleT += dt; const a = Math.sin(this.titleT * 0.09) * 0.35 + 0.35, tall = this.W2 < this.H2; const R = tall ? 7.2 : 5.6, y = this.W.T.height(0, 0); const o = { p: V(Math.sin(a) * R + (tall ? 0 : -0.6), y + 1.5, Math.cos(a) * R), l: V(tall ? -0.6 : -2.9, y + (tall ? 0.1 : 0.15), -1.5), f: tall ? 50 : 40, k: snap ? 99 : 2 }; snap = false; return o; };
     const st = { diff: this.diff, best: this.best, get muted() { return audio.muted; } }; this.ui.title(st);
-    this.ui.bind({ golfer: () => this.begin('golfer'), course: () => this.begin('course'), how: () => { this.ui.how('golfer', () => this.toTitle()); }, hero: (b) => this.pickHero(b.dataset.h), diff: (b) => { this.diff = +b.dataset.d; store.set('fs-diff', this.diff); audio.play('tap'); this.toTitleUI(st); }, snd: () => { audio.setMute(!audio.muted); this.ui.sound(audio.muted); this.toTitleUI(st); } });
+    this.ui.bind({ golfer: () => this.begin('golfer'), course: () => this.begin('course'), how: () => { this.ui.how('golfer', () => this.toTitle()); }, op: () => { audio.unlock(); this.toOpening(); }, hero: (b) => this.pickHero(b.dataset.h), diff: (b) => { this.diff = +b.dataset.d; store.set('fs-diff', this.diff); audio.play('tap'); this.toTitleUI(st); }, snd: () => { audio.setMute(!audio.muted); this.ui.sound(audio.muted); this.toTitleUI(st); } });
   }
   toTitleUI() { this.toTitle(); }
   showHero() { for (const n in this.golfers) this.golfers[n].root.visible = n === this.hero; const g = this.golfers[this.hero]; g.setClub('driver'); g.pose.swing = 0; g.react(null); g.setMood('happy'); this.placeGolfer(g, 0); return g; }
@@ -404,7 +410,7 @@ export class Game {
 
   // ================= FRAME =================
   update(raw) {
-    audio.tick(); if (this.paused || !this.W) { this.idleDt = raw; return; }
+    audio.tick(); if (this.op) return this.op.update(raw); if (this.paused || !this.W) { this.idleDt = raw; return; }
     let dt = raw; if (this.stop > 0) { this.stop -= raw; dt = raw * 0.04; } else dt = raw * this.scale; this.t += dt; const W = this.W, b = this.ball;
     if (this.phase === 'aim') { const n = (this.nud || 0) + (this.keys.arrowright ? 1 : 0) - (this.keys.arrowleft ? 1 : 0); if (n && !this.g.phase && this.mode === 'golfer') { this.aim += n * dt * (this.club === 'putter' ? 0.1 : 0.24) * (this.keys.shift ? 0.3 : 1); this.dirty = true; } const m = (this.keys.arrowup ? 1 : 0) - (this.keys.arrowdown ? 1 : 0); if (m && !this.g.phase && this.mode === 'golfer') this.moreRange(m * dt * (this.keys.shift ? 0.07 : 0.24)); this.dragTick(raw); }
     if (this.mode === 'course' && this.playing) { const n = (this.keys.d || this.keys.arrowright ? 1 : 0) - (this.keys.a || this.keys.arrowleft ? 1 : 0); if (n && this.flowDir) { const a = Math.atan2(this.flowDir.x, -this.flowDir.z) + n * dt * 2.6; this.flowDir = { x: Math.sin(a), z: -Math.cos(a) }; this.flowSet = true; } }
@@ -426,7 +432,7 @@ export class Game {
     if (this.playing) this.safe(this.cp, 0.35); this.trauma = Math.max(0, this.trauma - dt * 1.5); this.shT += dt * 30; const s = this.trauma ** 2, c = this.cam; c.position.copy(this.cp); c.fov = this.fov; c.up.set(0, 1, 0); c.lookAt(this.cl); this._look = (this._look || V()).copy(this.cl).sub(this.cp).normalize(); c.rotateZ(0.05 * s * Math.sin(this.shT * 1.1)); c.rotateX(0.018 * s * Math.sin(this.shT * 2.3)); c.rotateY(0.018 * s * Math.sin(this.shT * 1.7)); const sh = this.playing ? (this.tall ? 0.105 : this.H2 < 540 ? 0.05 : 0.045) * this.H2 : 0; if (sh) c.setViewOffset(this.W2, this.H2, 0, sh, this.W2, this.H2); else c.clearViewOffset(); c.updateProjectionMatrix(); c.updateMatrixWorld();
   }
   render() {
-    if (!this.HS) return; const b = this.ball, c = this.cam; U.uPx.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / this.H2; const d = hyp(c.position.x - b.x, c.position.y - b.y, c.position.z - b.z), r = Math.max(0.055, d * U.uPx.value * (this.phase === 'fly' ? 5.2 : 3.6)); this.ballMesh.scale.setScalar(r); this.ballMesh.position.set(b.x, b.y + r * 0.95, b.z); const inCup = b.mode === 'done' && b.result === 'cup'; if (inCup) { const q = this.cupT, j = Math.max(0, 1 - q * 3.5) * 0.09, R = 0.075; this.ballMesh.scale.setScalar(R); this.ballMesh.position.set(b.x + Math.cos(q * 34) * j, this.W.T.height(b.x, b.z) + R * 0.9 - q * 0.5, b.z + Math.sin(q * 34) * j); } this.ballMesh.visible = !(b.mode === 'done' && (b.result === 'water' || (inCup && this.cupT > 0.34))); const gy = this.W.T.height(b.x, b.z), alt = b.y - gy; this.ballSh.visible = this.ballMesh.visible && !inCup && gy > this.W.T.level - 0.1; this.ballSh.position.set(b.x, gy + 0.03, b.z); this.ballSh.scale.setScalar(r * (1.15 + Math.min(alt, 30) * 0.03));
+    if (this.op) return this.op.render(); if (!this.HS) return; const b = this.ball, c = this.cam; U.uPx.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / this.H2; const d = hyp(c.position.x - b.x, c.position.y - b.y, c.position.z - b.z), r = Math.max(0.055, d * U.uPx.value * (this.phase === 'fly' ? 5.2 : 3.6)); this.ballMesh.scale.setScalar(r); this.ballMesh.position.set(b.x, b.y + r * 0.95, b.z); const inCup = b.mode === 'done' && b.result === 'cup'; if (inCup) { const q = this.cupT, j = Math.max(0, 1 - q * 3.5) * 0.09, R = 0.075; this.ballMesh.scale.setScalar(R); this.ballMesh.position.set(b.x + Math.cos(q * 34) * j, this.W.T.height(b.x, b.z) + R * 0.9 - q * 0.5, b.z + Math.sin(q * 34) * j); } this.ballMesh.visible = !(b.mode === 'done' && (b.result === 'water' || (inCup && this.cupT > 0.34))); const gy = this.W.T.height(b.x, b.z), alt = b.y - gy; this.ballSh.visible = this.ballMesh.visible && !inCup && gy > this.W.T.level - 0.1; this.ballSh.position.set(b.x, gy + 0.03, b.z); this.ballSh.scale.setScalar(r * (1.15 + Math.min(alt, 30) * 0.03));
     const pd = hyp(c.position.x - this.W.T.pin.x, c.position.z - this.W.T.pin.z); this.HS.beacon.material.uniforms.uA.value = this.playing ? smooth(10, 40, pd) : 0; const s = clamp(pd * 0.02, 0.66, 3.2); if (this.me && this.playing) { const g = this.me.root.position; this.me.root.visible = hyp(g.x - c.position.x, g.z - c.position.z) > 1.75; } this.HS.pole.scale.set(s, s, s); this.HS.pole.visible = !(this.ball.result === 'cup' && this.ball.mode === 'done');
     this.HS.update(this.paused ? (this.pt = (this.pt || this.t) + 0.016) : (this.pt = this.t), c); this.r.render(this.scene, c); this.speedLines();
   }

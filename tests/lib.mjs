@@ -8,6 +8,7 @@ export const launch = () => chromium.launch({ executablePath: process.env.CHROME
 export const VIEWS = { desktop: { viewport: { width: 1280, height: 720 } }, portrait: { viewport: { width: 440, height: 956 }, isMobile: true, hasTouch: true }, landscape: { viewport: { width: 956, height: 440 }, isMobile: true, hasTouch: true } };
 export async function open(b, url, view, errs, opt = {}) {
   const c = await b.newContext({ ...VIEWS[view], deviceScaleFactor: opt.dpr || 1 }); const p = await c.newPage(); p.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver Message/.test(m.text())) errs.push(`[${view}] ${m.type()}: ${m.text().slice(0, 600)}`); }); p.on('pageerror', (e) => errs.push(`[${view}] pageerror: ${e.stack.slice(0, 600)}`)); p.on('requestfailed', (r) => errs.push(`[${view}] failed: ${r.url()}`)); p.on('response', (r) => { if (r.status() >= 400) errs.push(`[${view}] ${r.status()} ${r.url()}`); });
-  await p.goto(url); await p.waitForFunction(() => window.__game && window.__game.state === 'title', null, { timeout: 60000 }); return p;
+  if (!opt.first) await p.addInitScript(() => localStorage.setItem('fs-op', '1')); // been here before: straight to the title, no opening
+  await p.goto(url); await p.waitForFunction((st) => window.__game && window.__game.state === st, opt.first ? 'opening' : 'title', { timeout: 60000 }); return p;
 }
 export const press = async (p, sel, touch) => (touch ? p.tap(sel) : p.click(sel));

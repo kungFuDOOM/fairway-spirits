@@ -15,6 +15,14 @@ It is a static site. No build is needed to play.
 
 The shipped files are `index.html`, `style.css`, `game.js` and `fonts/`. Everything else is source and tests. Needs a browser with WebGL 2.
 
+## The opening
+
+The first visit starts with a 37-second anime opening, rendered live by the game engine and cut to its own theme song. The song is synthesised in the browser like every other sound, so there are no video or audio files.
+
+- Skip it with the Skip button, Esc, Space or Enter.
+- It plays once. After that the game goes straight to the title; **Opening** on the title screen plays it again.
+- With "reduce motion" on, it does not play by itself, and a replay has no flashes or camera shake.
+
 ## Golfers
 
 Choose on the title screen (tap, click, or Tab and arrow keys). The choice is remembered.
@@ -63,7 +71,7 @@ npm test          # physics tests, then full rounds in headless Chrome
 npm run balance   # AI golfer vs idle / random / smart Course
 ```
 
-`node tests/browser.mjs [desktop|portrait|landscape|layout|picker|target|holeout] [golfer|daichi|course]` runs one part of the browser suite. `VIEW=portrait` keeps one screen and `JOBS=4` caps the number of browsers. Screenshots go to `tests/shots/`.
+`node tests/browser.mjs [desktop|portrait|landscape|layout|picker|target|holeout|opening] [golfer|daichi|course]` runs one part of the browser suite. `VIEW=portrait` keeps one screen and `JOBS=4` caps the number of browsers. Screenshots go to `tests/shots/`.
 
 `tests/browser.mjs` uses `/usr/bin/google-chrome`; set `CHROME` to use another binary.
 
@@ -76,6 +84,7 @@ npm run balance   # AI golfer vs idle / random / smart Course
 | `src/ai.js`, `turn.js` | Golfer planner, Course energy, scoring and composure rules |
 | `src/scene.js`, `gfx.js`, `sky.js`, `particles.js` | Cel-shaded three.js rendering |
 | `src/character.js`, `portraits.js`, `lines.js` | 3D golfers, SVG portraits, cast list and dialogue |
+| `src/opening.js`, `song.js` | The anime opening: shot list, title cards, and the theme song |
 | `src/game.js`, `ui.js`, `audio.js` | Turn flow and cameras, HUD and screens, synthesised sound |
 
-Fonts: Bangers and M PLUS Rounded 1c (SIL Open Font License). Renderer: three.js (MIT).
+Fonts: Bangers and M PLUS Rounded 1c (SIL Open Font License). `m-plus-rounded-1c-kanji-900-subset.woff2` holds only the characters the opening uses; new ones need a new subset. Renderer: three.js (MIT).

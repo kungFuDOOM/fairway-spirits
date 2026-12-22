@@ -1,6 +1,6 @@
 // End-to-end: full 3-hole rounds as each golfer and as the Course, at desktop, iPhone portrait and iPhone landscape.
 // Game time is stepped manually (software GL is slow); every input goes through real DOM events.
-// node tests/browser.mjs [view|layout|picker|target|holeout] [golfer|daichi|course]   JOBS=4 caps the number of browsers, VIEW=portrait keeps one screen
+// node tests/browser.mjs [view|layout|picker|target|holeout|opening] [golfer|daichi|course]   JOBS=4 caps the number of browsers, VIEW=portrait keeps one screen
 import assert from 'node:assert/strict'; import os from 'node:os';
 import { serve, launch, open, press, SHOTS } from './lib.mjs';
 const [, , onlyV, onlyM] = process.argv, srv = await serve(), errs = [], out = [];
@@ -162,10 +162,32 @@ async function holeout(view) {
   await press(p, '[data-go=again]', touch); await p.evaluate(() => T.sink('putter', 3, 0)); await p.evaluate(() => T.until(() => document.querySelector('.hype'), 60)); await p.keyboard.press('Escape'); await press(p, '[data-go=title]', touch); await p.evaluate(() => T.step(60)); assert.deepEqual(await p.evaluate(() => [__game.state, document.querySelectorAll('.hype,.cut,.pop-in').length, __game.lineGoal, __game.hc]), ['title', 0, 0, null], 'quitting cleans up');
   out.push(`ok  ${view} hole-out: ${done.join(' ')}  ${((Date.now() - t0) / 1000).toFixed(0)}s`); await b.close();
 }
+// The anime opening: gated on a first visit, plays every shot to the end, then the title. Never nags again, replays from the title, and leaves the game as it found it.
+async function opening(view) {
+  const b = await launch(), touch = view !== 'desktop', p = await open(b, srv.url, view, errs, { first: 1 }), t0 = Date.now(), base = p.viewportSize(); p.setDefaultTimeout(40000); await p.evaluate(driver);
+  const state = () => p.evaluate(() => [__game.state, document.querySelectorAll('#op,.op-gate').length, localStorage.getItem('fs-op')]), left = () => p.evaluate(() => { const g = __game; return { golfers: Object.keys(g.golfers).filter((k) => g.golfers[k].root.visible).join(), hole: g.W.hole.id, shown: g.HS.group.visible, kids: g.scene.children.length, trauma: g.trauma, line: g.lineGoal, song: !!__audio.song, hud: g.ui.hud.inert, bunkers: g.W.bunkers.filter((k) => k.grow > 0.01).length }; });
+  const inside = (sels) => p.evaluate((S) => S.flatMap((s) => [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1); }).map((e) => `${s} ${innerWidth}x${innerHeight}`)), sels);
+  const sizes = { portrait: [[440, 956], [390, 664], [375, 667]], landscape: [[956, 440], [844, 390], [667, 375]], desktop: [[1280, 720], [1024, 768], [1920, 1080]] }[view], fits = async (sels) => { for (const [width, height] of sizes) { await p.setViewportSize({ width, height }); const bad = await inside(sels); if (bad.length) errs.push(`[${view} opening] off screen: ${bad.join('; ')}`); } await p.setViewportSize(base); };
+  assert.deepEqual(await state(), ['opening', 1, null], 'a first visit waits at the gate'); await fits(['.op-gate button', '.op-gate .ti']); const r = await p.locator('[data-op=play]').boundingBox(), at = [r.x + r.width / 2, r.y + r.height / 2]; /* it pulses, so it never counts as holding still */ await (touch ? p.touchscreen.tap(...at) : p.mouse.click(...at)); await p.waitForFunction(() => __game.op.on);
+  // every shot in turn, drawn, with the words of each card inside the screen
+  const N = await p.evaluate(() => __game.op.shots.length); assert.ok(N >= 25, `${N} shots`);
+  const run = (n) => p.evaluate((n) => { const g = __game, o = g.op; let last = o.n; while (g.op && o.n < n) { g.update(1 / 30); if (o.n !== last) { last = o.n; g.render(); } } for (let i = 0; g.op && i < 20; i++) g.update(1 / 30); if (g.op) g.render(); for (const a of document.getAnimations()) if (a.effect.getComputedTiming().endTime < 1e9 && a.effect.target.closest('#op')) a.finish(); return g.op && o.t; }, n);
+  for (let n = 1; n <= N; n++) { await run(n); if (await p.locator('.op-name,.op-logo').count()) { await p.waitForTimeout(60); await fits(['.op-name b', '.op-name small', '.op-logo span', '.op-logo p', '.op-skip']); } }
+  await p.screenshot({ path: `${SHOTS}/${view}-opening-end.png` }); await p.evaluate(() => { for (let i = 0; __game.op && i < 400; i++) __game.update(1 / 30); });
+  assert.deepEqual(await state(), ['title', 0, '1'], 'it ends on the title'); const a = await left(); assert.equal(a.hole, 'sakura'); assert.ok(a.shown && !a.song && !a.hud && !a.trauma && !a.line && !a.bunkers && a.golfers === 'hana', JSON.stringify(a));
+  // seen it once: straight to the title
+  await p.reload(); await p.waitForFunction(() => window.__game && __game.state === 'title', null, { timeout: 60000 }); await p.evaluate(driver); const fresh = await left(); assert.equal(a.kids, fresh.kids, 'nothing left in the scene');
+  // replay and skip, by button and by key
+  for (const how of ['tap', ...(touch ? [] : ['Escape', ' '])]) { await press(p, '[data-go=op]', touch); await p.waitForFunction(() => __game.op && __game.op.on); await p.evaluate(() => { for (let i = 0; i < 500; i++) __game.update(1 / 30); }); if (how === 'tap') await press(p, '.op-skip', touch); else await p.keyboard.press(how); assert.deepEqual(await state(), ['title', 0, '1'], `skipped by ${how}`); assert.deepEqual({ ...(await left()), trauma: 0 }, { ...fresh, trauma: 0 }, `skipped by ${how}: the game is as it was`); }
+  await press(p, '.mode.g', touch); await press(p, '[data-go=ok]', touch); await p.evaluate(() => T.until(() => __game.phase === 'aim', 900));
+  // the way past it at the gate, and no gate at all for people who ask for less motion
+  await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForFunction(() => window.__game && __game.state === 'opening'); await press(p, '[data-op=menu]', touch); await p.waitForFunction(() => __game.state === 'title'); await p.evaluate(() => localStorage.clear()); await p.emulateMedia({ reducedMotion: 'reduce' }); await p.reload(); await p.waitForFunction(() => window.__game && __game.state === 'title');
+  out.push(`ok  ${view} opening: ${N} shots, skip, replay, clean exit  ${((Date.now() - t0) / 1000).toFixed(0)}s`); await b.close();
+}
 // Independent runs share the machine: one browser per core (at most 8), longest first.
 const views = ['desktop', 'portrait', 'landscape'].filter((v) => !process.env.VIEW || process.env.VIEW === v), jobs = [], add = (tag, f) => jobs.push(() => f().catch((e) => errs.push(`[${tag}] ${e.message.slice(0, 500)}`)));
 for (const m of ['golfer', 'daichi', 'course']) for (const v of views) if ((!onlyV || onlyV === v) && (!onlyM || onlyM === m)) add(`${v} ${m}`, () => round(v, m));
-if (!onlyM) { for (const h of ['hana', 'daichi']) for (const v of views) if (!onlyV || onlyV === 'target') add(`target ${v} ${h}`, () => target(v, h)); for (const v of views) if (!onlyV || onlyV === 'holeout') add(`holeout ${v}`, () => holeout(v)); if (!onlyV || onlyV === 'layout') add('sweep', sweep); for (const v of views) if (!onlyV || onlyV === 'picker') add(`picker ${v}`, () => picker(v)); }
+if (!onlyM) { for (const h of ['hana', 'daichi']) for (const v of views) if (!onlyV || onlyV === 'target') add(`target ${v} ${h}`, () => target(v, h)); for (const v of views) if (!onlyV || onlyV === 'holeout') add(`holeout ${v}`, () => holeout(v)); if (!onlyV || onlyV === 'layout') add('sweep', sweep); for (const v of views) if (!onlyV || onlyV === 'opening') add(`opening ${v}`, () => opening(v)); for (const v of views) if (!onlyV || onlyV === 'picker') add(`picker ${v}`, () => picker(v)); }
 if (!jobs.length) errs.push(`nothing matches "${onlyV} ${onlyM || ''}"`);
 await Promise.all(Array.from({ length: Math.min(+process.env.JOBS || 8, os.cpus().length, jobs.length) }, async () => { while (jobs.length) await jobs.shift()(); }));
 console.log(out.join('\n')); console.log(errs.length ? 'FAILED\n' + errs.join('\n') : 'All browser runs passed with zero console errors'); srv.close(); process.exit(errs.length ? 1 : 0);

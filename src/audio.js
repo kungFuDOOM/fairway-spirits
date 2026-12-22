@@ -1,5 +1,6 @@
 // All sound is synthesised with Web Audio. No files.
 import { clamp } from './util.js';
+import { Song } from './song.js';
 const N = (m) => 440 * Math.pow(2, (m - 69) / 12);
 class Audio {
   constructor() { this.muted = false; this.music = true; try { this.muted = localStorage.getItem('fs-mute') === '1'; this.music = localStorage.getItem('fs-music') !== '0'; } catch { /* storage blocked */ } this.theme = 'title'; this.step = 0; }
@@ -71,8 +72,12 @@ class Audio {
       case 'deny': T(200, 0.12, { type: 'square', v: 0.1 }); T(150, 0.16, { type: 'square', v: 0.1, at: 0.09 }); break;
     }
   }
+  // The opening theme replaces the generative score while it plays. Returns the song, whose clock drives the picture.
+  opening() { this.endOpening(0.05); if (this.ctx) this.song = new Song(this); return this.song; }
+  endOpening(s) { if (!this.song) return; this.song.stop(s); this.song = null; this.next = this.ctx.currentTime + (s || 0) + 0.1; this.step = 0; }
   // Generative score: plucked pentatonic lead over a soft bass; scale + tempo per theme.
   tick() {
+    if (this.song) return this.song.tick();
     const c = this.ctx; if (!c || !this.music || this.muted || c.state !== 'running') { if (c) this.next = Math.max(this.next || 0, c.currentTime + 0.05); return; }
     const TH = { title: [92, [57, 60, 62, 64, 67, 69, 72, 74, 76], [45, 41, 48, 43], 'triangle'], sakura: [100, [62, 64, 67, 69, 71, 74, 76, 79, 81], [50, 47, 43, 45], 'triangle'], cliff: [112, [57, 58, 62, 64, 65, 69, 70, 74, 76], [45, 46, 41, 38], 'triangle'], neon: [122, [57, 60, 62, 63, 67, 69, 72, 75, 79], [45, 45, 41, 43], 'square'] }[this.theme];
     const [bpm, sc, bass, ty] = TH, st = 60 / bpm / 2;
