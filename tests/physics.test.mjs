@@ -5,6 +5,8 @@ import { simulate, CLUBS, launch, step, makeBall } from '../src/physics.js';
 import { rng } from '../src/util.js';
 import { castPower, planNow, Spirit } from '../src/ai.js';
 import { teeBall } from '../src/turn.js';
+import { clearWorld, rangeOf, powerFor, landing, solveSpot, touch, gaugeSpeed, strikePass, canStrike } from '../src/aim.js';
+import { holeCall } from '../src/holeout.js';
 let n = 0; const t = (name, f) => { f(); n++; console.log('ok  ' + name); };
 for (const h of HOLES) {
   const W = new World(h), b = teeBall(W), T = W.T;
@@ -40,6 +42,26 @@ for (const h of HOLES) t(`${h.id}: the planner always finds a shot, from any lie
     const p = planNow(W, makeBall(x, T.height(x, z), z)); assert.ok(p.shot.club && p.shot.power > 0 && p.path.length > 3);
   }
   assert.ok(k >= 14);
+});
+for (const h of HOLES) t(`${h.id}: a chosen target spot is reached from the tee and on the green`, () => {
+  const W = new World(h), C = clearWorld(W), T = W.T, near = makeBall(T.pin.x + 1, T.height(T.pin.x + 1, T.pin.z + 6), T.pin.z + 6); C.wind = { x: 3, z: 1 };
+  for (const [club, b, tol] of [['driver', teeBall(W), 0.04], ['iron', teeBall(W), 0.05], ['wedge', teeBall(W), 0.05], ['putter', near, 0.08]]) {
+    const s = { club, power: 0.5, aim: 0, range: 18 }, R = rangeOf(C, b, s), miss = [];
+    for (const k of [0.35, 0.5, 0.65, 0.8]) for (const a of [-0.15, 0, 0.15]) { const d = R.max * k, o = solveSpot(C, b, s, { x: b.x + Math.sin(a) * d, z: b.z - Math.cos(a) * d }); assert.ok(o.power >= 0.05 && o.power <= 1); miss.push(o.e / d); }
+    miss.sort((x, y) => x - y); assert.ok(miss[6] < tol, `${club} misses by ${miss[6]}`); // cliffs and water leave a few spots no shot can stop on
+    assert.equal(powerFor(C, b, s, 999), 1); assert.equal(powerFor(C, b, s, 0), 0.05); assert.ok(landing(C, b, { ...s, power: 0.8 }).d > landing(C, b, { ...s, power: 0.3 }).d);
+  }
+});
+t('gauge slows with club and distance, and the strike pass is fair', () => {
+  const v = (c, p, m) => gaugeSpeed(touch(c, p, m)); assert.equal(v('driver', 1, 218), 0.95); assert.ok(v('iron', 1, 152) > v('wedge', 1, 88)); assert.ok(v('wedge', 1, 88) > v('wedge', 0.5, 44)); assert.ok(v('wedge', 0.5, 44) >= v('wedge', 0.2, 18)); assert.ok(v('wedge', 0.3, 26) < 0.45 && v('putter', 0.5, 6) < 0.45); assert.ok(v('iron', 0.35, 50) < v('iron', 1, 152) * 0.75);
+  for (const [c, l, m] of [['wedge', 0.1, 9], ['wedge', 0.5, 44], ['putter', 0.4, 5], ['driver', 1, 218]]) { const s = strikePass(l, v(c, l, m)); assert.ok(s.hold + l / s.v > 0.7, `${c} ${l}`); }
+  assert.ok(!canStrike(0.2, 0.2, 0.05, 0.05)); assert.ok(canStrike(0.02, 0.2, 0.05, 0.6)); assert.ok(!canStrike(0.6, 1, 0.05, 0.5));
+});
+t('hole-out callouts match the score and the shot', () => {
+  const c = (strokes, par, club = 'putter', metres = 3, course) => holeCall({ strokes, par, club, metres, course }, () => 0), T = (...a) => c(...a).text;
+  for (const par of [3, 4, 5]) { assert.equal(T(1, par, 'iron', 150), 'HOLE IN ONE!'); assert.equal(T(par, par), 'PAR!'); assert.equal(T(par - 1, par), 'BIRDIE!'); assert.equal(T(par + 1, par), 'BOGEY'); assert.equal(T(par + 2, par), 'DOUBLE BOGEY'); assert.equal(T(par, par, 'wedge', 12), 'CHIP-IN!'); }
+  assert.equal(T(2, 4, 'wedge', 20), 'EAGLE!'); assert.equal(T(3, 5), 'EAGLE!'); assert.equal(T(2, 5, 'driver', 210), 'ALBATROSS!'); assert.equal(T(3, 4, 'iron', 120), 'HOLED OUT!'); assert.equal(T(8, 4), 'PLUS 4');
+  const h = [c(5, 4), c(4, 4), c(3, 4), c(2, 4), c(1, 4)].map((o) => o.hype); assert.deepEqual(h, [0, 1, 2, 3, 4]); assert.ok(c(3, 4, 'wedge', 9).hype > c(3, 4).hype); assert.equal(c(4, 4, 'putter', 3, true).sub, 'Hole halved'); assert.equal(c(3, 4, 'putter', 3, true).sub, 'Ren takes the hole');
 });
 t('club carries hold their order', () => assert.ok(CLUBS.driver.carry > CLUBS.iron.carry && CLUBS.iron.carry > CLUBS.wedge.carry));
 t('spirit energy, cooldowns and rush pricing', () => { const s = new Spirit({ start: 100 }); assert.ok(s.cost('bunker', true) > s.cost('bunker')); s.spend('gale'); assert.ok(!s.can('gale')); s.update(POWERS.gale.cd); assert.ok(s.can('gale')); });

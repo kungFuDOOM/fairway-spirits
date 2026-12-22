@@ -36,7 +36,7 @@ const X = v(1), Y = v(0, 1), T1 = v(), T2 = v(), T3 = v(), Q1 = new THREE.Quater
 export class Golfer {
   constructor(name) {
     const L = (this.L = LOOKS[name]); this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
-    const mt = (c, o = {}) => toon({ color: c, rim: 0.3, shade: c === L.skin ? L.skinSh || '#f6bcb8' : '#a79fd6', ...o }), I = (g, m, w = 1.7) => inked(g, m, w, 0.028, '#2b1a33');
+    const mt = (c, o = {}) => toon({ color: c, rim: 0.42, shade: c === L.skin ? L.skinSh || '#f6bcb8' : '#a79fd6', ...o }), I = (g, m, w = 1.9) => inked(g, m, w, 0.03, '#2b1a33');
     this.parts = {}; const P = this.parts, fem = L.fem, big = L.big, B = big ? 1.15 : 1; this.size = L.tall || 1; this.root.scale.setScalar(this.size); // B: limb and torso bulk
     // torso (built about chest origin at y=0 → waist -0.42)
     const prof = fem ? [[0.0, -0.4], [0.1, -0.4], [0.114, -0.3], [0.135, -0.16], [0.17, -0.02], [0.158, 0.1], [0.075, 0.18], [0.0, 0.19]] : big ? [[0, -0.36], [0.108, -0.36], [0.134, -0.27], [0.167, -0.14], [0.195, 0.0], [0.185, 0.11], [0.08, 0.19], [0, 0.2]] : [[0, -0.4], [0.115, -0.4], [0.136, -0.3], [0.165, -0.15], [0.195, 0.0], [0.185, 0.11], [0.08, 0.19], [0, 0.2]];

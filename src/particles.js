@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { U, GLSL, col } from './gfx.js';
 import { TAU } from './util.js';
 const MAX = 900;
-const SHAPES = { dot: 0, petal: 1, star: 2, ring: 3, puff: 4, shard: 5 };
+const SHAPES = { dot: 0, petal: 1, star: 2, ring: 3, puff: 4, shard: 5, glint: 6, hero: 7 };
 export class Particles {
   constructor(scene) {
     const g = (this.g = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -13,7 +13,9 @@ export class Particles {
       vertexShader: `${GLSL} attribute vec4 pa,pb,pc;varying vec2 q;varying vec4 vc;varying float vs; void main(){ q=position.xy;vc=pc;vs=pb.y; float c=cos(pb.x),s=sin(pb.x); vec4 v=viewMatrix*vec4(pa.xyz,1.); vec2 o=vec2(c*q.x-s*q.y,s*q.x+c*q.y)*pa.w; if(vs>.5&&vs<1.5)o*=vec2(1.,.35+.65*abs(cos(pb.x*1.7))); v.xy+=o; gl_Position=projectionMatrix*v; }`,
       fragmentShader: `varying vec2 q;varying vec4 vc;varying float vs; void main(){ float r=length(q),a=1.; vec3 c=vc.rgb;
         if(vs<.5){ a=step(r,1.); c=mix(c,c*.7,step(.72,r)); } else if(vs<1.5){ float w=.55*(1.-q.y*q.y)*(q.y>0.?1.:1.1); a=step(abs(q.x),w)*step(.12,length(q-vec2(0.,1.))); c=mix(c,vec3(1.),smoothstep(.2,-.8,q.y)*.4); }
-        else if(vs<2.5){ float n=atan(q.y,q.x); a=step(r,.35+.65*pow(abs(cos(n*2.)),6.)); } else if(vs<3.5){ a=smoothstep(.09,.05,abs(r-.88)); } else if(vs<4.5){ a=step(r,1.); c=mix(c,c*.82,step(.25,q.x*.5-q.y*.6)); } else { a=step(abs(q.x),.28*(1.-abs(q.y))); }
+        else if(vs<2.5){ float n=atan(q.y,q.x); a=step(r,.35+.65*pow(abs(cos(n*2.)),6.)); } else if(vs<3.5){ a=smoothstep(.09,.05,abs(r-.88)); } else if(vs<4.5){ a=step(r,1.); c=mix(c,c*.82,step(.25,q.x*.5-q.y*.6)); } else if(vs<5.5){ a=step(abs(q.x),.28*(1.-abs(q.y))); }
+        else if(vs<6.5){ float s=.085/(abs(q.x)*abs(q.y)*26.+.085)*(1.-r); a=max(step(.36,s),(1.-smoothstep(.1,1.,r))*.3); c=mix(c,vec3(1.),step(.52,s)); } // four-point glint with a soft glow
+        else { float m=abs(mod(atan(q.x,q.y)+.62832,1.256637)-.62832),R=.2939/(.2939*cos(m)+.5955*sin(m)),w=fwidth(r)+.01; a=1.-smoothstep(R-w,R,r); c=mix(c,min(c*1.15+.22,vec3(1.)),step(q.x*.7,q.y-.02)); c=mix(vec3(.114,.07,.2),c,1.-smoothstep(R*.74-w,R*.74,r)); } // inked five-point star, lit from one side
         a*=vc.a; if(a<.02)discard; gl_FragColor=vec4(c,a); }` }));
     this.m.frustumCulled = false; this.m.renderOrder = 8; scene.add(this.m); this.p = []; this.k = new THREE.Color();
     this.amb = {};
@@ -33,8 +35,15 @@ export class Particles {
   splash(x, y, z) { this.burst(46, () => { const a = Math.random() * TAU, s = 0.6 + Math.random() * 2.6; return { x, y, z, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: 4 + Math.random() * 7, size: 0.06 + Math.random() * 0.15, color: ['#fff', '#bff0ff', '#6fd3f7'][(Math.random() * 3) | 0], life: 1.2, shape: 'dot' }; }); for (let i = 0; i < 3; i++) this.add({ x, y: y + 0.2, z, g: 0, size: 0.3, grow: 3 + i * 1.6, color: '#fff', life: 0.7 + i * 0.2, shape: 'ring', fade: 1 }); }
   dust(x, y, z, k = 1, c = ['#ffffff', '#c9f29a', '#8fdc5e']) { this.burst(Math.round(12 * k), () => { const a = Math.random() * TAU, s = Math.random() * 2.4 * k; return { x, y: y + 0.05, z, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: 1 + Math.random() * 3 * k, size: 0.05 + Math.random() * 0.09, color: c[(Math.random() * c.length) | 0], life: 0.6, shape: Math.random() < 0.5 ? 'shard' : 'dot', spin: 8 }; }); }
   impact(x, y, z, c = '#fff', k = 1) { this.add({ x, y, z, g: 0, size: 0.2, grow: 5 * k, color: c, life: 0.32, shape: 'ring', fade: 1 }); this.add({ x, y, z, g: 0, size: 0.5 * k, grow: 1.5, color: '#fff', life: 0.14, shape: 'star', fade: 0.5, spin: 3 }); this.burst(Math.round(18 * k), () => { const a = Math.random() * TAU, e = Math.random() * 1.4, s = 4 + Math.random() * 7 * k; return { x, y, z, vx: Math.cos(a) * Math.cos(e) * s, vy: Math.sin(e) * s, vz: Math.sin(a) * Math.cos(e) * s, g: -4, drag: 2.4, size: 0.05 + Math.random() * 0.08, color: Math.random() < 0.5 ? c : '#fff', life: 0.5, shape: 'star' }; }); }
-  petals(x, y, z, n = 40, c = ['#ffc4dc', '#ff9cc6', '#fff']) { this.burst(n, () => { const a = Math.random() * TAU, s = 1 + Math.random() * 4; return { x, y: y + Math.random() * 2, z, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: 2 + Math.random() * 5, g: -3, drag: 1.2, size: 0.1 + Math.random() * 0.1, color: c[(Math.random() * c.length) | 0], life: 2 + Math.random(), shape: 'petal', spin: 4 * (Math.random() - 0.5) }; }); }
+  petals(x, y, z, n = 40, c = ['#ffc4dc', '#ff9cc6', '#fff'], m = 1) { this.burst(n, () => { const a = Math.random() * TAU, s = 1 + Math.random() * 4; return { x, y: y + Math.random() * 2, z, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: 2 + Math.random() * 5, g: -3, drag: 1.2, size: (0.1 + Math.random() * 0.1) * m, color: c[(Math.random() * c.length) | 0], life: 2 + Math.random(), shape: 'petal', spin: 4 * (Math.random() - 0.5) }; }); }
   confetti(x, y, z) { this.petals(x, y, z, 70, ['#ffe14f', '#ff7fb2', '#5cc6ee', '#fff', '#8fdc5e']); for (let i = 0; i < 14; i++) { const a = Math.random() * TAU; this.add({ x, y, z, vx: Math.cos(a) * 3, vz: Math.sin(a) * 3, vy: 6 + Math.random() * 4, g: -7, size: 0.22, color: '#ffe14f', life: 1.4, shape: 'star', spin: 6 }); } }
+  // Hole-out eruption: inked stars and glints fountain out of the cup, petals follow. k is holeCall().hype.
+  jackpot(x, y, z, k, c) {
+    const up = 0.75 + k * 0.13, pal = [c, '#ffd83d', '#ffffff', '#ff7fb2', '#5ff4ff'], R = Math.random;
+    this.burst(8 + k * 9, (i, u) => { const a = u * TAU * 2.4, s = 0.7 + R() * 1.5; return { x, y, z, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: (3.4 + R() * 3) * up, g: -7.5, drag: 0.5, size: 0.075 + R() * 0.075 + k * 0.008, color: pal[i % (k ? 5 : 2)], life: 1 + R() * 0.6, shape: 'hero', spin: (R() - 0.5) * 8, fade: 0.18 }; });
+    this.burst(6 + k * 8, () => { const a = R() * TAU, s = 0.4 + R() * 2.6; return { x, y: y + 0.1, z, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: (2 + R() * 4.4) * up, g: -3.2, drag: 1.5, size: 0.1 + R() * 0.13, color: R() < 0.5 ? c : '#fff3b0', life: 0.7 + R() * 0.7, shape: 'glint', fade: 0.5 }; });
+    if (k) this.petals(x, y, z, 10 + k * 12, ['#ffc4dc', '#ff9cc6', '#fff', c], 0.6);
+  }
   update(dt, cam, wind) {
     for (const k in this.amb) { const a = this.amb[k]; a.u.cc.value.copy(cam.position); a.u.uOff.value.x += wind.x * dt * (k === 'rain' ? 1.2 : 0.8); a.u.uOff.value.y += wind.z * dt * (k === 'rain' ? 1.2 : 0.8); }
     this.amb.rain.m.visible = U.uRain.value > 0.02;

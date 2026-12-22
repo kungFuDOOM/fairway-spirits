@@ -4,7 +4,9 @@ import { HOLES } from './holes.js';
 import { World, POWERS, POWER_IDS } from './world.js';
 import { DT, CLUBS, CLUB_IDS, SURF, makeBall, launch, step, simulate } from './physics.js';
 import { planShot, humanise, Spirit, castPower, harmDir, puttRange } from './ai.js';
+import { clearWorld, landing, rangeOf, powerFor, solveSpot, touch, gaugeSpeed, strikePass, canStrike } from './aim.js';
 import { teeBall, judge, pinDist, CAST_RATTLE, TIMING_BONUS } from './turn.js';
+import { holeCall } from './holeout.js';
 import { HoleScene, Ribbon } from './scene.js';
 import { Golfer } from './character.js';
 import { Particles } from './particles.js';
@@ -12,7 +14,7 @@ import { U, inked, toon } from './gfx.js';
 import { UI, fmt, name } from './ui.js';
 import { audio } from './audio.js';
 import { LINES, CAST, HEROES, pick } from './lines.js';
-import { clamp, lerp, damp, hyp, yards, smooth, easeInOut, easeOut, wrapAngle } from './util.js';
+import { clamp, lerp, damp, hyp, yards, feet, dist as say, smooth, easeInOut, easeOut, wrapAngle } from './util.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } } };
@@ -31,17 +33,17 @@ export class Game {
     this.lines = lines; this.lctx = lines.getContext('2d'); this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(50, 1, 0.12, 2400); this.pr = Math.min(window.devicePixelRatio || 1, 2); this.fps = 60;
     this.ui = new UI(uiRoot, this.handlers()); this.P = new Particles(this.scene);
     const bm = inked(new THREE.SphereGeometry(1, 16, 12), toon({ color: '#ffffff', rim: 0, shade: '#c6c8ee' }), 1.6, 0.5, '#1d1233'); this.ballMesh = bm; this.scene.add(bm);
-    this.ballSh = new THREE.Mesh(new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#1d1233', transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); this.ballSh.renderOrder = 2; this.scene.add(this.ballSh);
-    this.trail = new Ribbon(90, { color: '#ffffff', color2: '#5ff4ff', w: 7, fade: 1, alpha: 0.95, order: 6 }); this.arc = new Ribbon(260, { color: '#ffffff', color2: '#1d1233', w: 4.2, dash: 26, alpha: 0.95, order: 5 }); this.flow = new Ribbon(24, { color: '#ffd83d', color2: '#1d1233', w: 6, dash: 4, order: 6 });
+    this.ballSh = new THREE.Mesh(new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#150c2e', transparent: true, opacity: 0.52, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); this.ballSh.renderOrder = 2; this.scene.add(this.ballSh);
+    this.trail = new Ribbon(90, { color: '#ffffff', color2: '#5ff4ff', w: 8, fade: 1, alpha: 1, order: 6, ink: '#1d1233' }); this.arc = new Ribbon(260, { color: '#ffffff', color2: '#1d1233', w: 4.2, dash: 26, alpha: 0.95, order: 5 }); this.flow = new Ribbon(24, { color: '#ffd83d', color2: '#1d1233', w: 6, dash: 4, order: 6 });
     this.scene.add(this.trail.mesh, this.arc.mesh, this.flow.mesh);
     this.golfers = {}; for (const n of [...HEROES, 'ren']) { const g = (this.golfers[n] = new Golfer(n)); g.root.visible = false; this.scene.add(g.root); }
-    this.waits = []; this.t = 0; this.scale = 1; this.stop = 0; this.trauma = 0; this.shT = 0; this.lineK = 0; this.lineGoal = 0; this.acc = 0; this.speed = 1; this.keys = {};
-    this.cp = V(0, 5, 10); this.cl = V(); this.fov = 50; this.camK = 4; this.rig = null; this.diff = store.get('fs-diff', 1); this.best = store.get('fs-best', {}); const who = store.get('fs-golfer', ''); this.hero = this.ui.hero = HEROES.includes(who) ? who : HEROES[0]; this.state = 'boot'; this.ball = makeBall(); this.spinV = { x: 0, y: 0 }; this.g = { phase: 0, p: 0, lock: null, zone: 0.05, target: 1, label: '' };
+    this.waits = []; this.t = 0; this.scale = 1; this.stop = 0; this.trauma = 0; this.shT = 0; this.lineK = 0; this.lineInk = 0; this.hc = null; this.cupT = null; this.lineGoal = 0; this.acc = 0; this.speed = 1; this.keys = {};
+    this.cp = V(0, 5, 10); this.cl = V(); this.fov = 50; this.camK = 4; this.rig = null; this.diff = store.get('fs-diff', 1); this.best = store.get('fs-best', {}); const who = store.get('fs-golfer', ''); this.hero = this.ui.hero = HEROES.includes(who) ? who : HEROES[0]; this.state = 'boot'; this.ball = makeBall(); this.spinV = { x: 0, y: 0 }; this.g = { phase: 0, p: 0, lock: null, zone: 0.05, target: 1, dist: '', max: '', ticks: [] };
     this.input(canvas); addEventListener('resize', () => this.resize()); if (window.visualViewport) visualViewport.addEventListener('resize', () => this.resize()); this.resize();
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing && !this.paused) this.pause(); if (audio.ctx) document.hidden ? audio.ctx.suspend() : audio.unlock(); });
   }
   start() { this.toTitle(); let last = performance.now(); const loop = (n) => { requestAnimationFrame(loop); const raw = (n - last) / 1000; last = n; if (this.manual) return; this.adapt(raw); for (let i = 0; i < this.speed; i++) this.update(Math.min(raw, 0.05)); this.render(); }; requestAnimationFrame(loop); }
-  resize() { const w = innerWidth, h = innerHeight; this.W2 = w; this.H2 = h; this.r.setPixelRatio(this.pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.lines.width = w; this.lines.height = h; }
+  resize() { const w = innerWidth, h = innerHeight; if (this.W2 && (w !== this.W2 || h !== this.H2)) this.letGo(); this.W2 = w; this.H2 = h; this.r.setPixelRatio(this.pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.lines.width = w; this.lines.height = h; }
   adapt(dt) { if (dt > 1.5 || document.hidden) return; this.fps = lerp(this.fps, 1 / Math.max(dt, 0.001), 0.03); this.adT = (this.adT || 0) + dt; if (this.adT > 3) { this.adT = 0; const lo = Math.min(1, window.devicePixelRatio || 1) * 0.7; if (this.fps < 42 && this.pr > lo) { this.pr = Math.max(lo, this.pr * 0.82); this.resize(); } } }
 
   // ---- async helpers driven by game time; dropping waiters cancels a flow ----
@@ -49,7 +51,7 @@ export class Game {
   until(f) { return new Promise((ok) => this.waits.push({ f, ok })); }
   frame() { return this.wait(0); }
   tickWaits(dt) { const W = this.waits; this.waits = []; for (const w of W) { if (w.f) { if (w.f()) w.ok(); else this.waits.push(w); } else if ((w.t -= dt) <= 0) w.ok(); else this.waits.push(w); } }
-  cancel() { this.waits = []; this.scale = 1; this.stop = 0; this.lineGoal = 0; this.g.phase = 0; this.phase = ''; this.ui.counter(false); this.ui.fx.replaceChildren(); this.counterCb = null; this.token = {}; }
+  cancel() { this.hc = null; this.lineInk = 0; this.waits = []; this.scale = 1; this.stop = 0; this.lineGoal = 0; this.g.phase = 0; this.phase = ''; this.ui.counter(false); this.ui.fx.replaceChildren(); this.counterCb = null; this.token = {}; }
 
   // ---- input ----
   handlers() {
@@ -58,17 +60,43 @@ export class Game {
       swing: () => need() && this.tapSwing(), counter: () => need() && this.tapCounter(), club: (c) => need() && this.setClub(c), power: (p) => need() && this.playerCast(p), nudge: (n) => { this.nud = n; if (n) audio.play('tick'); },
       mute: () => { audio.unlock(); audio.setMute(!audio.muted); this.ui.sound(audio.muted); }, pause: () => this.playing && this.pause(), view: () => need() && this.toggleView(), spirit: () => need() && this.toggleSpirit(),
       spin: (x, y) => { if (!need() || this.phase !== 'aim') return; this.spinV = { x, y }; this.ui.spin(x, y); this.dirty = true; }, dial: (a) => { if (!need() || this.mode !== 'course') return; const w = a + this.camYaw(); this.flowDir = { x: Math.sin(w), z: -Math.cos(w) }; this.flowSet = true; },
-      mini: (u, v) => { if (!need()) return; if (this.mode === 'course') { const T = this.W.T; this.setReticle(T.x0 + u * (T.nx - 1) * 1.5, T.z0 + v * (T.nz - 1) * 1.5); } else if (!this._mv) { this._mv = 1; setTimeout(() => (this._mv = 0), 300); this.toggleView(); } },
+      mini: (u, v, tap) => { if (!need()) return; if (this.mode === 'course') { const T = this.W.T; this.setReticle(T.x0 + u * (T.nx - 1) * 1.5, T.z0 + v * (T.nz - 1) * 1.5); } else if (tap) this.toggleView(); },
     };
   }
   input(cv) {
-    let d = null; addEventListener('pointerdown', () => audio.unlock(), true); addEventListener('keydown', () => audio.unlock(), true);
-    cv.addEventListener('pointerdown', (e) => { d = { x: e.clientX, y: e.clientY, m: 0 }; cv.setPointerCapture(e.pointerId); if (this.playing && !this.paused && this.g.phase) this.tapSwing(); });
-    cv.addEventListener('pointermove', (e) => { if (!d) return; const dx = e.clientX - d.x; d.m += Math.abs(dx) + Math.abs(e.clientY - d.y); d.x = e.clientX; d.y = e.clientY; if (this.playing && !this.paused && this.mode === 'golfer' && this.phase === 'aim' && !this.g.phase) { this.aim += dx * (this.club === 'putter' ? 0.0011 : 0.0019) * (e.pointerType === 'touch' ? 1.25 : 1); this.dirty = true; } });
-    cv.addEventListener('pointerup', (e) => { if (d && d.m < 14 && this.playing && !this.paused && this.mode === 'course') { const p = this.pickGround(e.clientX, e.clientY); if (p) this.setReticle(p.x, p.z); } d = null; }); cv.addEventListener('pointercancel', () => (d = null));
+    // One finger owns the canvas from touch-down to lift. `d` is that gesture; `dead` means it no longer steers anything.
+    let d = null; const SLOP = 8, wake = () => audio.unlock(); for (const ev of ['pointerdown', 'pointerup', 'keydown']) addEventListener(ev, wake, true); // touch only counts as a user gesture on lift
+    const aiming = () => this.playing && !this.paused && this.mode === 'golfer' && this.phase === 'aim' && !this.g.phase;
+    const slide = (dx, dy) => { // without Scout: sideways aims; a deliberate push up or down changes the distance
+      this.aim += dx * (this.club === 'putter' ? 0.0011 : 0.0019) * (d.touch ? 1.25 : 1); d.dy += dy; if (d.far) this.moreRange(-dy / (this.H2 * 0.7)); else if (Math.abs(d.dy) > 22) d.far = true; this.dirty = true;
+    };
+    const moveTo = (x, y) => { const dx = x - d.x, dy = y - d.y; d.x = x; d.y = y; if (d.dead || !aiming()) return; if (this.view) { this.drag = d; this.dragSpot(); } else slide(dx, dy); };
+    this.letGo = () => { if (d) d.dead = true; this.drag = null; };
+    cv.addEventListener('pointerdown', (e) => {
+      if (e.button > 0) return; const swinging = this.playing && !this.paused && this.g.phase; if (swinging) this.tapSwing();
+      if (d && d.id !== e.pointerId && cv.hasPointerCapture(d.id)) return; // a second finger never hijacks a drag; one whose lift got lost never blocks the next
+      const x = e.clientX, y = e.clientY; d = { id: e.pointerId, touch: e.pointerType === 'touch', x, y, x0: x, y0: y, m: 0, dy: 0, t0: e.timeStamp, log: [{ t: e.timeStamp, x, y }], dead: !!swinging || (this.mode === 'golfer' && !aiming()), ox: 0, oy: 0 }; this.drag = null;
+      try { cv.setPointerCapture(e.pointerId); } catch { /* already lifted */ }
+      if (!aiming() || !this.view) return; this.holdCam(); const r = this.landP && this.toScreen(this.landP), l = r ? hyp(r.x - x, r.y - y) : 1e9;
+      if (l < 64) { d.ox = r.x - x; d.oy = r.y - y; d.grab = l < 24; } // picked up the reticle: keep it off-centre under the finger, no jump
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!d || d.id !== e.pointerId) return; const x = e.clientX, y = e.clientY; d.m = Math.max(d.m, hyp(x - d.x0, y - d.y0));
+      d.log.push({ t: e.timeStamp, x, y }); while (d.log.length > 2 && d.log[1].t < e.timeStamp - 90) d.log.shift(); if (d.m > SLOP) moveTo(x, y);
+    });
+    const drop = (e, ok) => {
+      if (!d || d.id !== e.pointerId) return; const q = d, dragged = q.m > SLOP;
+      // A fingertip rolls a few pixels as it lifts. Go back to where it was resting, so the target stays exactly where the player saw it.
+      if (dragged && q.touch) { const L = q.log, r = L.findLast((o) => o.t <= e.timeStamp - 90) || L[0], z = L[L.length - 1], l = hyp(z.x - r.x, z.y - r.y); if (l > 0 && l < 6) moveTo(r.x, r.y); }
+      d = null; this.drag = null; if (q.dead) return;
+      if (aiming()) { if (dragged) this.reframe(); else if (ok && !q.grab && (this.view || e.timeStamp - q.t0 < 450)) this.tapSpot(e.clientX, e.clientY); }
+      else if (ok && !dragged && this.playing && !this.paused && this.mode === 'course') { const p = this.pickGround(e.clientX, e.clientY); if (p) this.setReticle(p.x, p.z); }
+    };
+    cv.addEventListener('pointerup', (e) => drop(e, true)); for (const ev of ['pointercancel', 'lostpointercapture']) cv.addEventListener(ev, (e) => drop(e, false));
+    cv.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }); // no page pan or rubber-banding under a drag
     for (const ev of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(ev, (e) => e.preventDefault());
     addEventListener('keyup', (e) => { this.keys[e.key.toLowerCase()] = false; });
-    addEventListener('blur', () => (this.keys = {}));
+    addEventListener('blur', () => { this.keys = {}; this.letGo(); });
     addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase(); if (e.metaKey || e.ctrlKey) return; if (k === 'm') return this.handlers().mute(); if (!this.playing) return;
       if (k === 'escape' || k === 'p') { if (!this.paused) this.pause(); else if (this.canResume) this.resume(); return; } if (this.paused) return;
@@ -79,7 +107,37 @@ export class Game {
       if (k.startsWith('arrow')) e.preventDefault();
     });
   }
-  pickGround(x, y) { const T = this.W.T, o = this.cam.position, d = V((x / this.W2) * 2 - 1, 1 - (y / this.H2) * 2, 0.5).unproject(this.cam).sub(o).normalize(); let p = 0; for (let t = 1; t < 700; t += clamp((o.y + d.y * t - T.height(o.x + d.x * t, o.z + d.z * t)) * 0.5, 0.25, 12)) { p = t; if (o.y + d.y * t <= T.height(o.x + d.x * t, o.z + d.z * t) + 0.05) return { x: o.x + d.x * p, z: o.z + d.z * p }; } return null; }
+  pickGround(x, y, far) {
+    const T = this.W.T, o = this.cam.position, d = V((x / this.W2) * 2 - 1, 1 - (y / this.H2) * 2, 0.5).unproject(this.cam).sub(o).normalize(), H = (t) => Math.max(T.height(o.x + d.x * t, o.z + d.z * t), T.level);
+    for (let t = 1; t < 700; t += clamp((o.y + d.y * t - H(t)) * 0.5, 0.25, 12)) if (o.y + d.y * t <= H(t) + 0.05) return { x: o.x + d.x * t, z: o.z + d.z * t };
+    if (!far) return null; const l = hyp(d.x, d.z) || 1; return { x: o.x + (d.x / l) * 700, z: o.z + (d.z / l) * 700 }; // above the horizon: as far as the club goes
+  }
+  toScreen(p) { const v = V(p.x, p.y, p.z).project(this.cam); return v.z > 1 ? null : { x: (v.x * 0.5 + 0.5) * this.W2, y: (0.5 - v.y * 0.5) * this.H2 }; }
+
+  // ---- golfer's target spot ----
+  // Ask for a landing spot. The next preview() solves aim and power for it, within the club's range.
+  setSpot(p) { const b = this.ball, dx = p.x - b.x, dz = p.z - b.z, l = hyp(dx, dz); if (l < 0.15) return; this.spot = { x: p.x, z: p.z }; this.aim = Math.atan2(dx, -dz) + (this.drift || 0); this.dirty = true; }
+  dragSpot() { const d = this.drag, p = this.pickGround(d.x + d.ox, d.y + d.oy, true), o = d.last; if (o && hyp(p.x - o.x, p.z - o.z) < 0.01) return; d.last = p; this.setSpot(p); }
+  tapSpot(x, y) {
+    const p = this.pickGround(x, y); if (!p) return; const b = this.ball, l = hyp(p.x - b.x, p.z - b.z);
+    if (!this.view && this.reach && l < this.reach.max * ({ driver: 0.25, iron: 0.25 }[this.club] || 0)) return; // a stray tap on the tee box is not a 10 yard drive
+    this.setSpot(p); audio.play('tick');
+  }
+  moreRange(k) { const R = this.reach; if (!R) return; this.want = clamp((this.want ?? this.landD) + k * R.max, R.min, R.max); this.dirty = true; }
+  // Scout camera: holds still while a finger is down, slides only when the target nears the edge of the clear area.
+  zone() { return this.tall ? { l: 0.12, r: 0.88, t: 0.28, b: 0.62 } : { l: 0.14, r: 0.84, t: 0.24, b: this.H2 < 540 ? 0.6 : 0.68 }; }
+  focus() { const L = this.landP, b = this.ball; if (!L) return; this.hold = false; const D = hyp(L.x - b.x, L.z - b.z); this.sc = { x: L.x, z: L.z, a: D > 0.1 ? { x: (L.x - b.x) / D, z: (L.z - b.z) / D } : { x: Math.sin(this.aim), z: -Math.cos(this.aim) }, D }; }
+  comfy() { const s = this.toScreen(this.landP), Z = this.zone(); return !!s && s.x > Z.l * this.W2 && s.x < Z.r * this.W2 && s.y > Z.t * this.H2 && s.y < Z.b * this.H2; }
+  // Re-aim the Scout camera only when the target has left the clear area. Letting go never moves the view otherwise.
+  reframe() { if (this.view && !this.dirty && !this.comfy()) this.focus(); }
+  // A touch stops any leftover glide, unless the camera is still flying in from the tee.
+  holdCam() { if (this.sc && this.cp.distanceTo(this.rigScout().p) < 0.35 * this.cp.distanceTo(this.cl)) this.hold = true; }
+  dragTick(dt) {
+    const d = this.drag, S = this.sc; if (!d || !S || !this.view || this.g.phase) return; const Z = this.zone(), x = (d.x + d.ox) / this.W2, y = (d.y + d.oy) / this.H2, over = (v, lo, hi) => (v < lo ? -clamp((lo - v) / 0.12) : v > hi ? clamp((v - hi) / 0.12) : 0);
+    const sx = over(x, Z.l, Z.r), sy = -over(y, Z.t, Z.b), v = clamp(S.D * 0.6, 5, 70) * dt; if (sx || sy) {
+      const nx = S.x + (S.a.x * sy - S.a.z * sx) * v, nz = S.z + (S.a.z * sy + S.a.x * sx) * v, b = this.ball, D = hyp(nx - b.x, nz - b.z), o = hyp(S.x - b.x, S.z - b.z); if (D < this.reach.max + 4 || D < o) { this.hold = false; S.x = nx; S.z = nz; } }
+    this.dragSpot();
+  }
   setReticle(x, z) { const B = this.W.hole.bounds; this.ret = { x: clamp(x, B.x0 + 5, B.x1 - 5), z: clamp(z, -B.d1 + 5, -B.d0 - 5) }; this.retSet = true; audio.play('tick'); }
   camYaw() { return Math.atan2(this._look.x, -this._look.z); }
 
@@ -115,13 +173,13 @@ export class Game {
     }
     this.finalResult();
   }
-  pause() { this.paused = true; this.canResume = true; this.keys = {}; this.nud = 0; const show = () => { this.ui.pause({ card: this.ui.card(HOLES, this.rec, this.mode, this.hi), music: audio.music, hero: this.mode === 'golfer' && this.hero }); this.ui.bind({ resume: () => this.resume(), how: () => { this.canResume = false; this.ui.how(this.mode, () => { this.canResume = true; show(); }, 'Back'); }, music: () => { audio.setMusic(!audio.music); show(); }, hole: () => { this.rec.length = this.hi; this.run(this.mode, this.hi, true); }, restart: () => this.run(this.mode, 0), title: () => this.toTitle() }); }; show(); }
+  pause() { this.letGo(); this.paused = true; this.canResume = true; this.keys = {}; this.nud = 0; const show = () => { this.ui.pause({ card: this.ui.card(HOLES, this.rec, this.mode, this.hi), music: audio.music, hero: this.mode === 'golfer' && this.hero }); this.ui.bind({ resume: () => this.resume(), how: () => { this.canResume = false; this.ui.how(this.mode, () => { this.canResume = true; show(); }, 'Back'); }, music: () => { audio.setMusic(!audio.music); show(); }, hole: () => { this.rec.length = this.hi; this.run(this.mode, this.hi, true); }, restart: () => this.run(this.mode, 0), title: () => this.toTitle() }); }; show(); }
   resume() { this.paused = false; this.ui.closeScreen(); }
 
   placeGolfer(g, aim) { const b = this.ball, T = this.W.T, z = g.ballZ(), x = b.x - Math.cos(aim) * z, zz = b.z - Math.sin(aim) * z; const q = { x: 0, z: 0 }; T.grad(x, zz, q); g.place(x, T.height(x, zz), zz, aim, V(-q.x, 1, -q.z).normalize()); }
 
   async playHole(i) {
-    this.ui.show(false); this.ui.flash('#1d1233'); await this.frame(); this.loadHole(i); const h = this.W.hole, W = this.W, D = DIFF[this.diff]; audio.theme = h.id; this.strokes = 0; this.over = null; this.phase = 'intro'; this.aim = 0; this.spinV = { x: 0, y: 0 }; this.lastJ = null; this.view = 0;
+    this.ui.show(false); this.ui.flash('#1d1233'); await this.frame(); this.loadHole(i); const h = this.W.hole, W = this.W, D = DIFF[this.diff]; audio.theme = h.id; this.strokes = 0; this.over = null; this.hc = null; this.cupT = null; this.lineInk = 0; this.phase = 'intro'; this.aim = 0; this.spinV = { x: 0, y: 0 }; this.lastJ = null; this.view = 0;
     this.sp = new Spirit(this.mode === 'golfer' ? { start: D.cEnergy, regen: D.cRegen } : { start: 60, regen: D.regen }); if (this.mode === 'golfer') { this.spirit = i === 0 ? 20 : clamp(this.spirit, 0, 100); this.spOn = false; } else this.comp = 100;
     this.me.setClub(i === 1 ? 'iron' : 'driver'); this.me.pose.swing = 0; this.me.react(null); this.placeGolfer(this.me, 0); this.ui.hole(i, h); this.names(); this.moods('calm', 'smug'); this.refreshHud();
     // flyover from the pin back to the tee
@@ -135,8 +193,8 @@ export class Game {
   names() { if (this.mode === 'golfer') { this.ui.who('foe', 'Shibahime', 'the Course'); this.ui.who('me', CAST[this.hero].short, 'Spirit'); } else { this.ui.who('foe', 'Ren Aokaze', 'Composure'); this.ui.who('me', 'Shibahime', 'Spirit'); } }
   moods(golfer, spirit) { if (golfer) { this.gm = golfer; this.me.setMood({ smug: 'calm', broken: 'sad', power: 'happy' }[golfer] || golfer); } if (spirit) this.sm = spirit; const g = this.mode === 'golfer'; this.ui.face('foe', g ? 'spirit' : 'ren', g ? this.sm : this.gm, this.form); this.ui.face('me', g ? this.hero : 'spirit', g ? this.gm : this.sm, this.form); }
   refreshHud() {
-    const W = this.W, h = W.hole, d = pinDist(W, this.ball); this.ui.sub(`Par ${h.par} · <em>Shot ${this.strokes + (this.phase === 'fly' ? 0 : 1)}</em> · ${d < 30 ? d.toFixed(1) + 'm' : yards(d) + 'y'}`); const w = W.wind, sp = hyp(w.x, w.z); this.ui.wind(sp, Math.atan2(w.x, -w.z) - this.camYaw(), !!W.gust); this.ui.lie(SURF[W.surface(this.ball.x, this.ball.z)].label);
-    if (this.mode === 'golfer') { this.ui.bar('foe', this.sp.energy / 100); this.ui.bar('me', this.spirit / 100); this.ui.spirit((this.spirit >= 100 || this.spOn) && this.phase === 'aim' && this.club !== 'putter', this.spOn); this.ui.gauge(this.g); this.ui.busy(this.phase !== 'aim'); }
+    const W = this.W, h = W.hole, d = pinDist(W, this.ball); this.ui.sub(`Par ${h.par} · <em>Shot ${this.strokes + (this.phase === 'fly' ? 0 : 1)}</em> · ${this.club === 'putter' ? feet(d) + ' ft' : yards(d) + ' yd'}`); const w = W.wind, sp = hyp(w.x, w.z); this.ui.wind(sp, Math.atan2(w.x, -w.z) - this.camYaw(), !!W.gust); this.ui.lie(SURF[W.surface(this.ball.x, this.ball.z)].label);
+    if (this.mode === 'golfer') { this.ui.bar('foe', this.sp.energy / 100); this.ui.bar('me', this.spirit / 100); this.ui.spirit((this.spirit >= 100 || this.spOn) && this.phase === 'aim' && this.club !== 'putter', this.spOn); this.ui.gauge(this.g); this.ui.busy(this.phase !== 'aim'); this.ui.scouting(!!this.view); this.ui.reticle(this.phase === 'aim' && this.landP && this.toScreen(this.landP), this.g.dist, this.g.target >= 0.995 ? 'max' : ''); }
     else { this.ui.bar('foe', this.comp / 100); this.ui.bar('me', this.sp.energy / 100); this.ui.who('me', null, `◆ ${Math.floor(this.sp.energy)}`); this.ui.powers(this.sp, { rush: this.phase === 'fly', now: this.phase === 'swing', ok: (p) => this.canCast(p) }); if (!this.flowSet && this.plan) this.flowDir = harmDir(W, this.ball, this.plan); const f = this.flowDir || { x: 1, z: 0 }; this.ui.dial(Math.atan2(f.x, -f.z) - this.camYaw()); this.ui.phase(this.phT || '', this.phV ?? 0, this.phase === 'swing'); }
     if ((this.mapN = (this.mapN || 0) + 1) % 4 === 0) this.ui.map(W, { ball: this.ball, path: this.phase === 'fly' ? null : this.path, land: this.phase === 'fly' ? null : this.landP, ret: this.mode === 'course' ? this.ret : null });
   }
@@ -148,7 +206,7 @@ export class Game {
   // ================= GOLFER MODE =================
   async golferTurn() {
     const W = this.W, D = DIFF[this.diff], b = this.ball; this.phase = 'prep'; b.mode = 'rest'; this.spOn = false; this.cast1 = 0; this.me.react(null); this.me.pose.swing = 0; this.trail.set([]);
-    const see = this.diff === 0 ? W : this.calmWorld(); const plan = await this.think(see); this.plan = plan; this.aim = plan.shot.aim; this.caddie = plan; this.spinV = { x: 0, y: 0 }; this.ui.spin(0, 0); this.setClub(plan.shot.club, true); this.view = 0; this.g = { phase: 0, p: 0, lock: null, zone: 0.05, target: this.g.target, label: this.g.label }; this.placeGolfer(this.me, this.aim); this.moods('focus', 'calm'); this.rig = this.rigAddress(true); this.phase = 'aim'; this.dirty = true;
+    const see = this.diff === 0 ? W : this.calmWorld(); const plan = await this.think(see); this.plan = plan; this.aim = plan.shot.aim; this.caddie = plan; this.spinV = { x: 0, y: 0 }; this.ui.spin(0, 0); this.want = null; this.spot = null; this.drag = null; this.drift = 0; this.setClub(plan.shot.club, true); this.view = 0; this.g = { ...this.g, phase: 0, p: 0, lock: null }; this.placeGolfer(this.me, this.aim); this.moods('focus', 'calm'); this.rig = this.rigAddress(true); this.phase = 'aim'; this.dirty = true;
     const putt = this.club === 'putter', d = pinDist(W, b); if (this.strokes === this.W.hole.par - 1) this.ui.toast('This one for par'); else if (this.strokes === this.W.hole.par - 2 && d < 25) this.ui.toast('Birdie chance');
     const tk = this.token; let done = false; this.swung = null; const foe = (async () => { await this.wait(1.6 + Math.random()); if (done || tk !== this.token) return; await this.courseCast('aim'); })(); void foe;
     await this.until(() => this.swung); done = true; const sw = this.swung; this.phase = 'swing'; this.arc.set([]); this.HS.noDecal(0); this.view = 0;
@@ -166,27 +224,40 @@ export class Game {
     if (!auto && this.phase !== 'aim') return; if (this.g.phase) return; if (this.mode !== 'golfer') return; this.club = c; this.me.setClub(c); this.placeGolfer(this.me, this.aim); this.ui.club(c); this.ui.e.gp.classList.toggle('putt', c === 'putter'); if (!auto) audio.play('tap'); const d = pinDist(this.W, this.ball); this.range = puttRange(d); if (c === 'putter') this.spOn = false; this.dirty = true; this.refit = true;
   }
   toggleSpirit() { if (this.phase !== 'aim' || this.g.phase || this.club === 'putter') return; if (this.spOn) this.spOn = false; else if (this.spirit >= 100) this.spOn = true; else return audio.play('deny'); audio.play('perfect'); this.dirty = true; this.refit = true; }
-  toggleView() { if (this.mode === 'golfer' && (this.phase !== 'aim' || this.g.phase)) return; this.view = this.view ? 0 : 1; audio.play('tap'); }
+  toggleView() { if (this.mode === 'golfer' && (this.phase !== 'aim' || this.g.phase)) return; this.view = this.view ? 0 : 1; this.hold = false; this.letGo(); audio.play('tap'); if (this.view && this.mode === 'golfer') { if (this.dirty) { this.dirty = false; this.preview(); } this.focus(); if (!this.hinted) { this.hinted = true; this.ui.toast('Drag or tap to move your target'); } } }
   shotNow(power) { return { club: this.club, power, aim: this.aim, range: this.range, spinX: this.spinV.x, spinY: this.spinV.y, boost: this.spOn ? 1.13 : 1, windK: this.spOn ? 0.3 : 1 }; }
-  // Choose the power whose simulated finish is nearest the caddie's target, then refresh the preview.
+  // Work out the swing for the current target, then refresh the arc, the reticle and the power bar.
+  // Until the player moves the target, it is the power whose finish is nearest the caddie's.
   preview() {
-    const W = this.diff === 0 ? this.W : this.calmWorld(), T = W.T, b = this.ball, d = pinDist(W, b), c = CLUBS[this.club], goal = this.caddie.end, gd = Math.min(hyp(goal.x - b.x, goal.z - b.z), d + 3);
-    if (this.refit || !this.tp) { let best = 1e9; const tryP = (p) => { const r = simulate(W, b, this.shotNow(p)); const e = hyp(r.b.x - b.x, r.b.z - b.z), q = Math.abs(e - gd) + (r.result === 'water' || r.result === 'ob' ? 40 : 0) + (r.result === 'cup' ? -5 : 0); if (q < best) { best = q; this.tp = p; } }; if (this.caddie.shot.club === this.club && !this.spOn) tryP(clamp(this.caddie.shot.power, 0.05, 1)); for (let p = 0.08; p <= 1.001; p += 0.046) tryP(p); this.refit = false; }
-    const path = [], r = simulate(W, b, this.shotNow(this.tp), path); this.path = path; this.landP = this.club === 'putter' ? r.b : r.land; this.setArc(path); this.HS.decal(0, this.landP.x, this.landP.z, this.club === 'putter' ? 0.55 : clamp(d * 0.022, 1.6, 4), '#ffd83d', 0.95, 0);
-    this.g.target = this.tp; const cd = hyp(this.landP.x - b.x, this.landP.z - b.z); this.g.label = this.club === 'putter' ? `${(this.tp * this.range).toFixed(1)} m` : `${yards(cd)} y`; this.g.dist = c.carry; void T;
+    const W = this.diff === 0 ? this.W : this.calmWorld(), C = clearWorld(W), b = this.ball, putt = this.club === 'putter';
+    if (this.spot) { const o = solveSpot(C, b, this.shotNow(this.tp || 0.5), this.spot); this.aim = o.aim; this.tp = o.power; this.reach = o.range; this.want = o.land.d; this.spot = null; }
+    else if (this.want != null) { this.reach = rangeOf(C, b, this.shotNow(1)); if (this.refit || !(Math.abs(landing(C, b, this.shotNow(this.tp)).d - this.want) < 0.004 * this.want + 0.02)) this.tp = powerFor(C, b, this.shotNow(1), this.want, this.reach); } // still on target: leave the power alone
+    else {
+      const d = pinDist(W, b), goal = this.caddie.end, gd = Math.min(hyp(goal.x - b.x, goal.z - b.z), d + 3);
+      if (this.refit || !this.tp) { let best = 1e9; const tryP = (p) => { const r = simulate(W, b, this.shotNow(p)); const e = hyp(r.b.x - b.x, r.b.z - b.z), q = Math.abs(e - gd) + (r.result === 'water' || r.result === 'ob' ? 40 : 0) + (r.result === 'cup' ? -5 : 0); if (q < best) { best = q; this.tp = p; } }; if (this.caddie.shot.club === this.club && !this.spOn) tryP(clamp(this.caddie.shot.power, 0.05, 1)); for (let p = 0.08; p <= 1.001; p += 0.046) tryP(p); }
+      this.reach = rangeOf(C, b, this.shotNow(1));
+    }
+    this.refit = false; const path = []; simulate(W, b, this.shotNow(this.tp), path); this.path = path; const L = (this.landP = landing(C, b, this.shotNow(this.tp))); this.landD = L.d; this.drift = L.d > 0.5 ? clamp(wrapAngle(this.aim - L.a), -0.5, 0.5) : 0;
+    this.setArc(path); this.HS.decal(0, L.x, L.z, putt ? 0.55 : clamp(L.d * 0.022, 1.6, 4), '#fff04a', 1, 0);
+    const g = this.g; g.target = this.tp; g.dist = say(L.d, putt); g.max = say(this.reach.max, putt); g.ticks = this.reach.ticks.map((m) => (putt ? feet(m) + "'" : yards(m) + 'y'));
+    if (this.view && !this.drag) this.reframe();
   }
   setArc(p) { let L = 0; for (let i = 3; i < p.length; i += 3) L += hyp(p[i] - p[i - 3], p[i + 2] - p[i - 1]); this.arc.mat.uniforms.uDash.value = clamp(L / (L < 40 ? 0.7 : 7), 3, 40); this.arc.set(lift(p)); }
   tapSwing() {
-    if (this.mode !== 'golfer' || this.phase !== 'aim') return; const g = this.g; if (g.phase === 0) { g.phase = 1; g.p = 0; g.lock = null; this.view = 0; audio.play('lock'); this.placeGolfer(this.me, this.aim); }
-    else if (g.phase === 1) { if (g.p < 0.03) return; g.lock = g.p; g.phase = 2; g.since = 0; audio.play('lock'); }
-    else if (g.phase === 2) { if (g.p > 0.26) return; this.finishSwing(g.p); }
+    if (this.mode !== 'golfer' || this.phase !== 'aim') return; const g = this.g; if (g.phase === 0) { this.letGo(); if (this.dirty) { this.dirty = false; this.preview(); } g.phase = 1; g.p = 0; g.lock = null; this.view = 0; audio.play('lock'); this.placeGolfer(this.me, this.aim); }
+    else if (g.phase === 1) { if (g.p < 0.03) return; this.lockPower(g.p); audio.play('lock'); }
+    else if (g.phase === 2) { if (canStrike(g.p, g.lock, g.zone, g.since)) this.finishSwing(g.p); }
   }
+  lockPower(p) { const g = this.g; g.p = g.lock = p; g.phase = 2; g.since = 0; Object.assign(g, strikePass(p, g.speed)); }
   finishSwing(p) { const g = this.g, z = g.zone; this.swung = { power: g.lock, err: clamp(p / (z * 2.9), -1, 1) }; g.phase = 0; }
+  // Full swings keep their snap. Chips, pitches and putts sweep calmer, with a kinder strike strip.
   gaugeTick(dt) {
-    const g = this.g; if (this.phase !== 'aim') return; const lie = SURF[this.W.surface(this.ball.x, this.ball.z)]; g.zone = (0.05 / Math.sqrt(lie.disp)) * (1 - this.W.rain * 0.22) * (this.spOn ? 1.6 : 1) * (this.club === 'putter' ? 1.15 : 1);
-    if (!g.phase) return; const sp = DIFF[this.diff].gauge * (this.club === 'putter' ? 0.78 : 0.95);
-    if (g.phase === 1) { g.p += dt * sp * (0.7 + g.p * 0.42); if (g.p >= 1.12) { g.p = 1.12; g.lock = 1.12; g.phase = 2; } } else { g.p -= dt * sp * 1.02; if (g.p <= -0.135) this.finishSwing(-0.14); }
-    this.me.pose.swing = -clamp(g.lock ?? g.p, 0.0, 1) * (this.club === 'putter' ? 1 : 1);
+    const g = this.g; if (this.phase !== 'aim') return; const lie = SURF[this.W.surface(this.ball.x, this.ball.z)], soft = touch(this.club, g.target, this.landD || 0); g.speed = DIFF[this.diff].gauge * gaugeSpeed(soft);
+    g.zone = (0.05 / Math.sqrt(lie.disp)) * (1 - this.W.rain * 0.22) * (this.spOn ? 1.6 : 1) * (1 + soft * 0.35);
+    if (!g.phase) return;
+    if (g.phase === 1) { g.p += dt * g.speed * (0.7 + g.p * 0.42); if (g.p >= 1.12) this.lockPower(1.12); }
+    else { g.since += dt; const t = g.since - g.hold; if (t > 0) g.p -= dt * g.v * lerp(1, clamp(0.25 + t * 4), soft); if (g.p <= -0.135) this.finishSwing(-0.14); }
+    this.me.pose.swing = -clamp(g.lock ?? g.p, 0.0, 1);
   }
 
   // The living Course acts against the player.
@@ -195,7 +266,7 @@ export class Game {
     const opts = []; if (when === 'aim') { if (!putt) opts.push('gale', 'bunker', 'growth', 'tempest'); else opts.push('tempest'); } else if (putt || pinDist(W, b) < 26) opts.push('warp', 'warp'); else opts.push('gale', 'gale', 'bunker');
     if (when === 'fly' && putt && hyp(b.vx, b.vz) < 0.5) return; const ok = opts.filter((o) => sp.can(o, false) && !(o === 'tempest' && W.rain > 0.6)); if (!ok.length) return; const id = pick(ok), tgt = this.when === 'aim' ? this.landP : this.landP || b; let dir = harmDir(W, b, { shot: { aim: this.aim }, end: this.landP || b }); if (id === 'gale' && Math.random() < 0.3) { const a = this.aim + Math.PI; dir = { x: Math.sin(a), z: -Math.cos(a) }; }
     sp.spend(id, false); this.moods(null, 'power'); this.ui.say('foe', pick(LINES.spirit[id]), 2.4); let pw = D.cPow;
-    if (when === 'fly') { this.scale = 0.55; const hit = await this.counterWindow(0.95); this.scale = 1; if (tk !== this.token) return; if (hit) { pw *= 0.3; this.stat.counters++; this.gain(14); this.ui.call('COUNTER!', { c: '#5ff4ff', d: 0.9, sub: pick(LINES[this.hero].counter) }); audio.play('perfect'); this.moods('happy', 'shock'); this.ui.say('foe', pick(LINES.spirit.countered)); if (id === 'bunker') { this.trauma = 0.3; return; } } else this.moods('shock', 'smug'); if (this.phase !== 'fly') return; }
+    if (when === 'fly') { this.scale = 0.55; const hit = await this.counterWindow(0.95); this.scale = 1; if (tk !== this.token || (this.phase !== 'fly' && !hit)) return; if (hit) { pw *= 0.3; this.stat.counters++; this.gain(14); this.ui.call('COUNTER!', { c: '#5ff4ff', d: 0.9, sub: pick(LINES[this.hero].counter) }); audio.play('perfect'); this.moods('happy', 'shock'); this.ui.say('foe', pick(LINES.spirit.countered)); if (id === 'bunker') { this.trauma = 0.3; return; } } else this.moods('shock', 'smug'); if (this.phase !== 'fly') return; }
     else { this.HS.decal(1, tgt.x, tgt.z, 6, CPOWER[id], id === 'bunker' || id === 'growth' ? 1 : 0, 1); await this.wait(0.8); this.HS.noDecal(1); if (tk !== this.token || (this.phase !== 'aim' && (id === 'bunker' || id === 'growth'))) return; this.moods('shock', 'smug'); }
     const r = castPower(W, id, { target: tgt, dir, avoid: b, power: pw }); if (r.ok) { this.castFx(id, r); this.talk(id); } this.dirty = true; if (when === 'aim') { await this.wait(1.4); if (tk === this.token && this.phase === 'aim') this.moods('focus', 'calm'); }
   }
@@ -245,7 +316,7 @@ export class Game {
   async strike(shot, o) {
     const sc = o.ai ? '#ff4f8b' : CAST[this.hero].col, call = o.ai ? null : LINES[this.hero].calls;
     const g = this.me, putt = shot.club === 'putter', top = g.pose.swing, b = this.ball; this.shotFrom = { x: b.x, y: b.y, z: b.z }; if (!putt) audio.play('whoosh'); let t = 0; const down = putt ? 0.3 : 0.15; let l = this.t; while (t < down) { await this.frame(); t += this.t - l; l = this.t; const k = clamp(t / down); g.pose.swing = top * (1 - k * k); }
-    g.pose.swing = 0; g.update(0); launch(b, this.W, shot); this.strokes++; this.arc.set([]); this.HS.noDecal(0); this.HS.noDecal(1); this.tr = []; this.phase = 'fly'; this.acc = 0; this.shot = shot; this.fin = putt ? clamp(shot.power + 0.25, 0.3, 1) : clamp(shot.power + 0.12, 0.35, 1); this.finT = 0; this.trail.mat.uniforms.uCol2.value.set(o.spirit ? sc : o.perfect ? '#ffd83d' : '#5ff4ff'); this.trail.mat.uniforms.uW.value = o.spirit ? 13 : 7;
+    g.pose.swing = 0; g.update(0); launch(b, this.W, shot); this.strokes++; this.arc.set([]); this.HS.noDecal(0); this.HS.noDecal(1); this.tr = []; this.phase = 'fly'; this.acc = 0; this.shot = shot; this.fin = putt ? clamp(shot.power + 0.25, 0.3, 1) : clamp(shot.power + 0.12, 0.35, 1); this.finT = 0; this.trail.mat.uniforms.uCol2.value.set(o.spirit ? sc : o.perfect ? '#ffd83d' : '#5ff4ff'); this.trail.mat.uniforms.uW.value = o.spirit ? 13 : 8;
     const y = b.y + 0.05; if (putt) { audio.play('putt'); this.P.dust(b.x, y, b.z, 0.4); } else { const k = shot.power * (o.spirit ? 1.4 : 1); audio.play('hit', 0.6 + 0.4 * k); if (o.spirit) audio.play('spirit'); this.P.impact(b.x, y, b.z, o.spirit ? sc : '#ffd83d', 0.6 + k * 0.6); this.P.dust(b.x, y, b.z, 1.2); this.hitStop(o.spirit ? 0.16 : o.perfect ? 0.11 : 0.06); this.trauma = Math.min(1, 0.25 + k * 0.4); this.ui.flash(); this.ui.kana(KANA.hit, 60 + Math.random() * 14, 26, '#ffd83d'); this.lineK = 1; this.lineGoal = shot.power > 0.8 ? 0.5 : 0.15; }
     if (o.ai) { if (o.spirit || (o.good && !putt)) this.ui.call(o.perfect ? 'CLEAN HIT!' : 'SOLID!', { c: '#9fe8ff', d: 0.95 }); else if (!putt) this.ui.call('SHAKY!', { c: '#ff8fb0', d: 0.95 }); }
     else if (o.perfect) { this.ui.call(putt ? call.pure : o.spirit ? CAST[this.hero].drive + '!' : call.perfect, { c: '#ffd83d', d: 1.05 }); audio.play('perfect'); } else if (o.good) this.ui.call(putt ? call.roll : call.good, { d: 1 }); else this.ui.call(o.err > 0 ? 'HOOK!' : 'SLICE!', { c: '#ff8fb0', d: 1 });
@@ -259,13 +330,37 @@ export class Game {
     else if (t === 'splash') { audio.play('splash'); audio.play('gasp'); this.P.splash(b.x, this.W.T.level, b.z); this.HS.ripple(b.x, b.z); this.ui.kana(KANA.splash, 58, 34, '#8fe3ff'); this.trauma = 0.5; }
     else if (t === 'tree') { audio.play('tree'); const n = this.form === 'neon'; this.P.petals(b.x, y, b.z, 30, this.form === 'storm' ? ['#5fae72', '#8fd08f'] : n ? ['#ff8bea', '#5ff4ff'] : undefined); this.ui.kana(KANA.tree, 60, 34, '#ff9cc6'); this.trauma = Math.min(1, this.trauma + 0.3); }
     else if (t === 'pin') { audio.play('pin'); this.P.impact(b.x, y, b.z, '#ffd83d', 0.7); this.ui.call('PIN SEEKER!', { c: '#ffd83d', d: 1 }); this.hitStop(0.08); } else if (t === 'lip') { audio.play('lip'); audio.play('gasp'); this.ui.call('LIP OUT!', { c: '#ff8fb0', d: 1 }); }
-    else if (t === 'cup') { audio.play('cup'); this.P.confetti(b.x, y + 0.3, b.z); this.trauma = 0.45; }
+    else if (t === 'cup') this.holeOut();
+  }
+  // ---- hole-out ---- freeze on the cup, then let it erupt. How loud depends on the score and the shot.
+  holeOut() {
+    const b = this.ball, f = this.shotFrom, o = (this.hc = holeCall({ strokes: this.strokes, par: this.W.hole.par, club: this.shot.club, metres: hyp(b.x - f.x, b.z - f.z), course: this.mode === 'course' })), k = o.hype, soft = this.soft();
+    if (this.counterCb) { this.counterCb = null; this.ui.counter(false); } // too late for the Course now
+    this.cupT = 0; this.tr = []; this.ui.show(false); this.rig = this.rigCup(k); this.standBy(); audio.play('cup', k); if (soft) return;
+    this.hitStop([0.12, 0.18, 0.26, 0.34, 0.44][k]); this.trauma = 0.12 + k * 0.07; if (k) { this.lineInk = 1; this.lineK = 0.45 + k * 0.14; this.lineGoal = this.lineK; }
+  }
+  soft() { return !!window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches; }
+  // The golfer walks up to the hole during the cut, so the reaction always plays right behind the cup.
+  standBy() {
+    const p = this.W.T.pin, f = this.shotFrom, T = this.W.T, l = hyp(f.x - p.x, f.z - p.z), a = l > 0.3 ? { x: (f.x - p.x) / l, z: (f.z - p.z) / l } : { x: -Math.sin(this.aim), z: Math.cos(this.aim) }; this.cupA = a;
+    const r = clamp(l, 1.7, 2.3), s = this.tall ? 0.3 : 0, x = p.x + a.x * r - a.z * s, z = p.z + a.z * r + a.x * s, q = { x: 0, z: 0 }; T.grad(x, z, q); this.me.place(x, T.height(x, z), z, Math.atan2(-a.z, -a.x), V(-q.x, 1, -q.z).normalize());
+  }
+  async celebrate() {
+    const o = this.hc, k = o.hype, d = o.over, course = this.mode === 'course', who = course ? 'ren' : this.hero, p = this.W.T.pin, y = this.W.T.height(p.x, p.z), soft = this.soft(), D = [2, 2.2, 2.8, 3.2, 4][k], say = LINES[who];
+    this.me.pose.swing = 0; await this.wait(0.05); // game time all but stops in the freeze, so this lands just after it
+    this.over = course ? (d > 0 ? 1 : d < 0 ? -1 : 0) : 3; this.lineInk = 0; this.me.react(d > 0 && k < 2 ? 'sad' : 'cheer'); this.moods(d <= 0 || k > 1 ? 'happy' : 'sad', course ? (d < 0 ? 'angry' : d > 0 ? 'happy' : 'calm') : d < 0 ? 'shock' : 'smug');
+    this.HS.burst(k, o.c); this.P.jackpot(p.x, y + 0.12, p.z, k, o.c); if (k && !soft) { this.ui.flash(); this.lineK = 1; this.lineGoal = 0.2 + k * 0.13; this.trauma = 0.25 + k * 0.1; }
+    this.ui.hype(o, D); audio.fanfare(k); if (k) audio.play('cheer', 0.4 + k * 0.17); else audio.play('gasp');
+    await this.wait(k ? 0.6 : 0.45); this.lineGoal = k > 2 ? 0.3 : 0;
+    if (k > 1) this.ui.cut({ who, mood: k > 2 ? 'power' : 'happy', text: pick(say.cup), sub: CAST[who]?.short || 'Ren', bg: CAST[who]?.col || '#1794d8', right: course, low: 1, d: D - 0.7 }); else this.ui.pop({ who, mood: d > 0 ? 'sad' : 'happy', text: pick(d > 0 ? say.over : say.par), bg: CAST[who]?.col || '#1794d8' }, D - 0.5);
+    if (k > 2) { await this.wait(0.55); this.P.jackpot(p.x, y + 0.12, p.z, k - 2, '#fff3b0'); if (k > 3) { await this.wait(0.8); this.HS.burst(2, o.c); this.P.jackpot(p.x, y + 0.12, p.z, 3, o.c); } }
+    await this.wait(D - 0.5 - (k > 2 ? 0.55 : 0) - (k > 3 ? 0.8 : 0)); this.lineGoal = 0;
   }
   async after(plan) {
     const W = this.W, b = this.ball, h = W.hole, course = this.mode === 'course', f = this.shotFrom, club = this.shot.club, j = judge(W, f, b, club, plan); this.phase = 'after'; const dist = hyp(b.x - f.x, b.z - f.z), d1 = pinDist(W, b); if (club === 'driver') this.stat.best = Math.max(this.stat.best, dist);
     if (course) { this.hurt(-j.d); this.phT = ''; }
-    if (j.tag === 'cup') { const n = this.strokes, nm = name(n, h.par), d = n - h.par; this.rig = this.rigCup(); await this.wait(0.55); this.over = course ? (d > 0 ? 1 : d < 0 ? -1 : 0) : 3; const good = d <= 0; this.me.react(good ? 'cheer' : 'sad'); this.moods(good ? 'happy' : 'sad', course ? (d < 0 ? 'angry' : d > 0 ? 'happy' : 'calm') : d < 0 ? 'shock' : 'smug'); if (d < 0) { this.ui.cut({ who: course ? 'ren' : this.hero, mood: 'happy', text: nm + '!', sub: course ? pick(LINES.ren.cup) : pick(LINES[this.hero].cup), bg: d < -1 ? '#ffb020' : '#19b573', right: course, d: 2 }); audio.play('win'); audio.play('cheer'); this.lineGoal = 0.6; } else { this.ui.call(nm + (d === 0 ? '!' : ''), { c: d === 0 ? '#9bffb8' : '#ff8fb0', d: 1.7, sub: d === 0 && course ? 'Hole halved' : '' }); audio.play(d === 0 ? 'cheer' : 'lose', 0.8); } await this.wait(2.1); this.lineGoal = 0; return; }
-    const pen = j.tag === 'water' || j.tag === 'ob', good = j.d > 0; const T = { water: ['SPLASH!', '#8fe3ff', '+1 penalty'], ob: ['OUT OF BOUNDS', '#ff8fb0', '+1 penalty'], sand: ['BUNKERED!', '#ffd978'], jungle: ['SWALLOWED!', '#ff9cc6'], tree: ['TIMBER!', '#ff9cc6'], pin: ['PINPOINT!', '#ffd83d', d1.toFixed(1) + ' m to the pin'], green: ['ON THE GREEN!', '#9bffb8'], fairway: [`${yards(dist)} YARDS!`, '#fff', 'Fairway'], rough: ['IN THE ROUGH', '#c9f29a'], short: ['SHORT...', '#fff'], missputt: ['MISSED!', '#ff8fb0', d1.toFixed(1) + ' m left'], lipout: ['SO CLOSE!', '#ff8fb0'] }[j.tag];
+    if (j.tag === 'cup') return this.celebrate();
+    const pen = j.tag === 'water' || j.tag === 'ob', good = j.d > 0; const T = { water: ['SPLASH!', '#8fe3ff', '+1 penalty'], ob: ['OUT OF BOUNDS', '#ff8fb0', '+1 penalty'], sand: ['BUNKERED!', '#ffd978'], jungle: ['SWALLOWED!', '#ff9cc6'], tree: ['TIMBER!', '#ff9cc6'], pin: ['PINPOINT!', '#ffd83d', feet(d1) + ' ft to the pin'], green: ['ON THE GREEN!', '#9bffb8'], fairway: [`${yards(dist)} YARDS!`, '#fff', 'Fairway'], rough: ['IN THE ROUGH', '#c9f29a'], short: ['SHORT...', '#fff'], missputt: ['MISSED!', '#ff8fb0', feet(d1) + ' ft left'], lipout: ['SO CLOSE!', '#ff8fb0'] }[j.tag];
     this.ui.call(T[0], { c: T[1], sub: T[2], d: 1.5 }); this.moods(good ? 'happy' : pen ? 'shock' : 'sad', good ? (course ? 'angry' : 'calm') : 'happy'); this.me.react(good ? 'cheer' : 'sad'); if (good) audio.play('cheer', 0.55); else if (!pen) audio.play('gasp'); if (course) { if (good) this.ui.say('foe', pick(LINES.ren.good)); else { this.ui.say('foe', pick(LINES.ren.bad)); this.ui.say('me', pick(LINES.spirit.bad)); } } else { this.ui.say('foe', pick(good ? LINES.spirit.good : LINES.spirit.bad)); this.talk(good ? 'land' : 'miss'); this.gain({ pin: 22, green: 14, fairway: 10 }[j.tag] || 4); }
     await this.wait(1.7);
     if (pen) { this.strokes++; this.stat.penal++; this.ball = makeBall(f.x, W.T.height(f.x, f.z), f.z); } else { this.ball = makeBall(b.x, W.T.height(b.x, b.z), b.z); }
@@ -292,28 +387,35 @@ export class Game {
   safe(p, up = 0.9) { const T = this.W.T; p.y = Math.max(p.y, Math.max(T.height(p.x, p.z), T.level) + up); return p; }
   clearOf(o, dir, dist, up) { for (let d = dist; d > 2.4; d -= 0.7) { const x = o.x - dir.x * d, z = o.z - dir.z * d, n = this.W.treesNear(x, z); let ok = true; if (n) for (const t of n) if (hyp(x - t.x, z - t.z) < t.R * 0.95 && o.y + up > t.y + t.cy - t.ch - 0.6) ok = false; if (ok) return d; } return 2.4; }
   scout(b, a, L) { const D = hyp(L.x - b.x, L.z - b.z), back = clamp(D * 0.42, 9, this.tall ? 62 : 50), up = clamp(D * 0.24, 5, 36), y = Math.max(this.W.T.height(L.x, L.z), this.W.T.level); return { p: this.safe(V(L.x - a.x * back, y + up, L.z - a.z * back), 4), l: V(L.x + a.x * 6, y - (this.tall ? 4 : 1), L.z + a.z * 6), f: this.tall ? 62 : 50, k: 3.6 }; }
-  rigAddress(snap) { return () => { const b = this.ball, a = { x: Math.sin(this.aim), z: -Math.cos(this.aim) }, putt = this.club === 'putter', k = snap ? 99 : 9; snap = false; if (this.view && this.landP && !putt) return { ...this.scout(b, a, this.landP), k: k === 99 ? 99 : 3.6 }; const T = this.tall; const d = putt ? (T ? 4.6 : 3.5) : T ? 6.4 : 5.2, up = putt ? (T ? 2.3 : 1.75) : T ? 2.7 : 2.15, dist = this.clearOf(b, a, d, up), rx = -a.z, rz = a.x, s = putt ? 0.35 : T ? 0.1 : 0.75, pd = pinDist(this.W, b), lk = putt ? Math.min(pd * 0.55, 6) : 22; return { p: this.safe(V(b.x - a.x * dist + rx * s, b.y + up, b.z - a.z * dist + rz * s)), l: V(b.x + a.x * lk + rx * s * 0.3, putt ? b.y + (T ? -0.3 : 0.05) : Math.max(b.y - 0.9, lerp(b.y, this.W.T.height(b.x + a.x * lk, b.z + a.z * lk), 0.35)) + (T ? 0.1 : 0.9), b.z + a.z * lk + rz * s * 0.3), f: T ? 62 : 50, k }; }; }
+  // The golfer's Scout view looks down more steeply, so near and far are easy to tell apart when dragging.
+  // Portrait stands further back: a narrow screen needs a wider strip of course for a finger to have real left and right travel.
+  rigScout() { const { x, z, a, D } = this.sc, putt = this.club === 'putter', back = putt ? clamp(D * 0.8, 3.6, 13) : this.tall ? clamp(D * 0.42, 10, 66) : clamp(D * 0.36, 9, 56), up = back * (putt ? 0.85 : 0.8), y = Math.max(this.W.T.height(x, z), this.W.T.level), low = this.tall ? 0.1 : 0.05; return { p: this.safe(V(x - a.x * back, y + up, z - a.z * back), putt ? 2 : 4), l: V(x, y - back * low, z), f: this.tall ? 60 : 48, k: 4.5 }; }
+  rigAddress(snap) { return () => { const b = this.ball, a = { x: Math.sin(this.aim), z: -Math.cos(this.aim) }, putt = this.club === 'putter', k = snap ? 99 : 9; snap = false; if (this.view && this.sc) return this.hold ? { p: this.cp, l: this.cl, f: this.fov, k: 1 } : this.rigScout(); const T = this.tall; const d = putt ? (T ? 4.6 : 3.5) : T ? 6.4 : 5.2, up = putt ? (T ? 2.3 : 1.75) : T ? 2.7 : 2.15, dist = this.clearOf(b, a, d, up), rx = -a.z, rz = a.x, s = putt ? 0.35 : T ? 0.1 : 0.75, pd = pinDist(this.W, b), lk = putt ? Math.min(pd * 0.55, 6) : 22; return { p: this.safe(V(b.x - a.x * dist + rx * s, b.y + up, b.z - a.z * dist + rz * s)), l: V(b.x + a.x * lk + rx * s * 0.3, putt ? b.y + (T ? -0.3 : 0.05) : Math.max(b.y - 0.9, lerp(b.y, this.W.T.height(b.x + a.x * lk, b.z + a.z * lk), 0.35)) + (T ? 0.1 : 0.9), b.z + a.z * lk + rz * s * 0.3), f: T ? 62 : 50, k }; }; }
   rigRen(snap) { let t = 0; return (dt) => { t += dt; const k = snap ? 99 : 4; snap = false; const b = this.ball, a = { x: Math.sin(this.aim), z: -Math.cos(this.aim) }, putt = this.club === 'putter' && this.phase !== 'read'; if (this.view && this.plan) return this.scout(b, a, this.landP); if (this.phase === 'read') { const q = Math.atan2(this.W.T.pin.x - b.x, -(this.W.T.pin.z - b.z)); a.x = Math.sin(q); a.z = -Math.cos(q); } const rx = -a.z, rz = a.x, T = this.tall, d = this.clearOf(b, a, putt ? (T ? 5.2 : 4.4) : T ? 7 : 6, 2.5), s = 1.1 + Math.sin(t * 0.3) * 0.4; return { p: this.safe(V(b.x - a.x * d + rx * s, b.y + (putt ? 2.7 : 2.6), b.z - a.z * d + rz * s)), l: V(b.x + a.x * (putt ? 3.4 : 12), b.y + (putt ? 0.1 : 0.8), b.z + a.z * (putt ? 3.4 : 12)), f: T ? 62 : 50, k }; }; }
   rigSwing() { let first = true, t = 0; return (dt) => { t += dt; const k = first ? 99 : 5; first = false; const b = this.ball, a = { x: Math.sin(this.aim), z: -Math.cos(this.aim) }, rx = -a.z, rz = a.x, z = 3.3 - t * 0.45, T = this.tall; if (this.view) return this.scout(b, a, this.landP); return { p: this.safe(V(b.x + rx * z * 0.72 + a.x * z * 0.8, b.y + 0.75, b.z + rz * z * 0.72 + a.z * z * 0.8), 0.4), l: V(b.x - rx * 0.55, b.y + (T ? 1.75 : 1.3), b.z - rz * 0.55), f: T ? 60 : 46, k }; }; }
   rigFlight() { const b0 = { ...this.shotFrom }, dir = { x: Math.sin(this.shot.aim), z: -Math.cos(this.shot.aim) }; let t = 0, cut = this.mode === 'course'; return (dt) => { t += dt; const b = this.ball, h = hyp(b.vx, b.vz); if (h > 4) { dir.x = damp(dir.x, b.vx / h, 1.6, dt); dir.z = damp(dir.z, b.vz / h, 1.6, dt); } if (t < 0.42 && !cut) return { p: this.safe(V(b0.x - dir.x * 5.4 - dir.z * 0.7, b0.y + 1.7, b0.z - dir.z * 5.4 + dir.x * 0.7)), l: V(b.x, b.y, b.z), f: 58, k: 12 }; const roll = b.mode !== 'air', back = roll ? 6 : 11, up = roll ? 2.8 : clamp(4 - b.vy * 0.12, 1.5, 7); const o = { p: this.safe(V(b.x - dir.x * back, b.y + up, b.z - dir.z * back), 1.4), l: V(b.x + dir.x * (roll ? 1 : 7), b.y - (roll ? 0 : 0.8), b.z + dir.z * (roll ? 1 : 7)), f: this.tall ? 64 : 56, k: cut ? 99 : 5.5 }; cut = false; return o; }; }
   rigPutt() { const a = { x: Math.sin(this.aim), z: -Math.cos(this.aim) }; let first = this.mode === 'course'; return () => { const b = this.ball, p = this.W.T.pin, d = pinDist(this.W, b), near = smooth(3.5, 0.6, d), k = first ? 99 : 3.2; first = false; const o = { p: this.safe(V(b.x - a.x * lerp(3.4, 2.1, near) - a.z * 1.25, b.y + lerp(1.9, 1.15, near), b.z - a.z * lerp(3.4, 2.1, near) + a.x * 1.25), 0.6), l: V(lerp(b.x, p.x, 0.45), b.y, lerp(b.z, p.z, 0.45)), f: this.tall ? 60 : 50, k }; if (d < 1 && hyp(b.vx, b.vz) < 2.2 && this.phase === 'fly') this.scale = 0.5; else if (!this.counterCb) this.scale = 1; return o; }; }
-  rigCup() { let t = 0; return (dt) => { t += dt; const p = this.W.T.pin, y = this.W.T.height(p.x, p.z), a = 0.6 + t * 0.35, r = 3.4 + t * 0.8; return { p: this.safe(V(p.x + Math.sin(a) * r, y + 1.4 + t * 0.3, p.z + Math.cos(a) * r), 0.7), l: V(p.x, y + 0.7, p.z), f: 54, k: 3 }; }; }
+  // Snap in tight on the cup for the freeze, then spring back to frame cup and golfer together. Runs on real time, so it moves during hitstop.
+  rigCup(k) { let t = 0; const hit = [0.2, 0.26, 0.34, 0.42, 0.52][k]; return (dt) => {
+    t += dt; const p = this.W.T.pin, y = this.W.T.height(p.x, p.z), A = this.cupA, T = this.tall, q = clamp(t / hit), at = (r, h, turn) => { const c = Math.cos(turn), s = Math.sin(turn); return this.safe(V(p.x - (A.x * c - A.z * s) * r, y + h, p.z - (A.x * s + A.z * c) * r), 0.35); };
+    if (q < 1) return { p: at(lerp(1.9, 1.35, easeOut(q)), lerp(1.15, 0.8, easeOut(q)), 0.5), l: V(p.x, y + 0.02, p.z), f: T ? 52 : 40, k: 99 };
+    const u = t - hit; return { p: at((T ? 4.3 : 3.7) + u * 0.12, (T ? 1.75 : 1.35) + u * 0.05, 0.5 + u * 0.05), l: V(p.x + A.x * 0.5, y + (T ? 1.3 : 0.98), p.z + A.z * 0.5), f: T ? 58 : 50, k: 7 }; }; }
   rigFace() { let t = 0, f = true; return (dt) => { t += dt; const g = this.me.root.position, a = Math.PI - (this.aim || 0) - 1.9 + t * 0.12, r = this.tall ? 3.6 : 2.9, k = f ? 99 : 3; f = false; return { p: this.safe(V(g.x + Math.sin(a) * r, g.y + 1.3, g.z + Math.cos(a) * r), 0.5), l: V(g.x, g.y + 1.05, g.z), f: 48, k }; }; }
 
   // ================= FRAME =================
   update(raw) {
     audio.tick(); if (this.paused || !this.W) { this.idleDt = raw; return; }
     let dt = raw; if (this.stop > 0) { this.stop -= raw; dt = raw * 0.04; } else dt = raw * this.scale; this.t += dt; const W = this.W, b = this.ball;
-    if (this.phase === 'aim') { const n = (this.nud || 0) + (this.keys.arrowright ? 1 : 0) - (this.keys.arrowleft ? 1 : 0); if (n && !this.g.phase && this.mode === 'golfer') { this.aim += n * dt * (this.club === 'putter' ? 0.1 : 0.24) * (this.keys.shift ? 0.3 : 1); this.dirty = true; } }
+    if (this.phase === 'aim') { const n = (this.nud || 0) + (this.keys.arrowright ? 1 : 0) - (this.keys.arrowleft ? 1 : 0); if (n && !this.g.phase && this.mode === 'golfer') { this.aim += n * dt * (this.club === 'putter' ? 0.1 : 0.24) * (this.keys.shift ? 0.3 : 1); this.dirty = true; } const m = (this.keys.arrowup ? 1 : 0) - (this.keys.arrowdown ? 1 : 0); if (m && !this.g.phase && this.mode === 'golfer') this.moreRange(m * dt * (this.keys.shift ? 0.07 : 0.24)); this.dragTick(raw); }
     if (this.mode === 'course' && this.playing) { const n = (this.keys.d || this.keys.arrowright ? 1 : 0) - (this.keys.a || this.keys.arrowleft ? 1 : 0); if (n && this.flowDir) { const a = Math.atan2(this.flowDir.x, -this.flowDir.z) + n * dt * 2.6; this.flowDir = { x: Math.sin(a), z: -Math.cos(a) }; this.flowSet = true; } }
     this.gaugeTick(dt); this.tickWaits(dt);
-    if (this.phase === 'fly' && b.mode !== 'done') { this.acc += dt; let n = 0; while (this.acc >= DT && b.mode !== 'done' && n++ < 24) { this.acc -= DT; step(b, W, (t, d) => this.ballEvent(t, d)); if (n % 2 === 0 || b.mode === 'done') this.tr.push(b.x, b.y + 0.05, b.z); } if (this.tr.length > 270) this.tr.splice(0, this.tr.length - 270); this.trail.set(this.tr); this.finT += dt; }
+    if (this.cupT != null) this.cupT += dt; if (this.phase === 'fly' && b.mode !== 'done') { this.acc += dt; let n = 0; while (this.acc >= DT && b.mode !== 'done' && n++ < 24) { this.acc -= DT; step(b, W, (t, d) => this.ballEvent(t, d)); if (n % 2 === 0 || b.mode === 'done') this.tr.push(b.x, b.y + 0.05, b.z); } if (this.tr.length > 270) this.tr.splice(0, this.tr.length - 270); this.trail.set(this.tr); this.finT += dt; }
     if (this.phase === 'fly') { const k = clamp(this.finT / (this.shot.club === 'putter' ? 0.5 : 0.42)); this.me.pose.swing = this.fin * easeOut(k); if (this.finT > 1.7 && this.me.pose.react == null && this.shot.club !== 'putter') this.me.pose.swing = this.fin; }
     if (this.playing && this.phase && this.phase !== 'intro') { const w0 = W.wind.x; W.update(dt); void w0; const gating = this.mode === 'golfer' ? this.phase === 'aim' || this.phase === 'fly' : ['read', 'ready', 'swing', 'fly', 'after'].includes(this.phase); if (gating) this.sp.update(this.mode === 'golfer' && this.phase === 'aim' && this.g.phase ? 0 : dt); if (this.mode === 'course' && W.rainT > 0 && this.phase !== 'over') this.comp = clamp(this.comp - 0.35 * dt, 0, 100); if (b.mode !== 'roll' && b.mode !== 'air' && b.result !== 'water') b.y = b.result === 'cup' ? W.T.height(b.x, b.z) - 0.12 : W.T.height(b.x, b.z); } else W.update(dt * 0.0001);
     if (this.mode === 'golfer' && this.phase === 'aim') { if (W.version !== this.wv) { this.wv = W.version; if (this.diff === 0 || W.bunkers.length + W.patches.length) this.dirty = true; } const hz = W.bunkers.some((q) => q.grow < 1) || W.tilt.x !== this._tx; this._tx = W.tilt.x; if ((this.dirty || hz) && !this.g.phase) { this.dirty = false; this.preview(); this.placeGolfer(this.me, this.aim); } }
     // decals for course mode
     if (this.mode === 'course' && this.playing) { const on = ['ready', 'swing'].includes(this.phase); if (on && this.landP) this.HS.decal(0, this.landP.x, this.landP.z, this.club === 'putter' ? 0.55 : 4, '#ffffff', 0.95, 0); else this.HS.noDecal(0); const rt = this.ret && ['read', 'ready', 'swing', 'fly'].includes(this.phase); if (rt) { const R = this.club === 'putter' ? 1.3 : 6; this.HS.decal(1, this.ret.x, this.ret.z, R, '#ff4fd8', 1, 1); if (this.flowDir) { const p = [], L = R * 2.2; for (let i = 0; i <= 14; i++) { const q = i / 14, x = this.ret.x + this.flowDir.x * L * (0.35 + q), z = this.ret.z + this.flowDir.z * L * (0.35 + q); p.push(x, W.T.height(x, z) + 0.25 + Math.sin(q * 3.14) * L * 0.08, z); } this.flow.set(p); } } else { this.HS.noDecal(1); this.flow.set([]); } }
-    this.HS.tu.uGrid.value = damp(this.HS.tu.uGrid.value, this.playing && ((this.club === 'putter' && this.phase !== 'after') || (this.mode === 'course' && this.warpOk())) ? 1 : 0, 5, dt);
+    this.HS.tu.uGrid.value = damp(this.HS.tu.uGrid.value, this.playing && !this.hc && ((this.club === 'putter' && this.phase !== 'after') || (this.mode === 'course' && this.warpOk())) ? 1 : 0, 5, dt);
     for (const k in this.golfers) if (this.golfers[k].root.visible || this.golfers[k] === this.me) this.golfers[k].update(dt);
     if (this.bolt > 0) { this.bolt -= dt * 1.6; U.uFlash.value = this.bolt > 0.75 || (this.bolt > 0.35 && this.bolt < 0.5) ? 0.8 * this.bolt : 0; } else { U.uFlash.value = 0; if (W.rainT > 0 && Math.random() < dt * 0.16) { this.bolt = 0.8; audio.play('thunder'); } }
     audio.weather(hyp(W.wind.x, W.wind.z), W.rain); this.P.update(dt, this.cam, W.wind); if (this.phase === 'fly' && b.mode === 'air' && Math.random() < dt * 40) this.P.add({ x: b.x, y: b.y, z: b.z, g: -1, size: 0.06, grow: 0.1, life: 0.5, shape: 'star', color: this.trail.mat.uniforms.uCol2.value.getHex(), spin: 5 });
@@ -324,13 +426,12 @@ export class Game {
     if (this.playing) this.safe(this.cp, 0.35); this.trauma = Math.max(0, this.trauma - dt * 1.5); this.shT += dt * 30; const s = this.trauma ** 2, c = this.cam; c.position.copy(this.cp); c.fov = this.fov; c.up.set(0, 1, 0); c.lookAt(this.cl); this._look = (this._look || V()).copy(this.cl).sub(this.cp).normalize(); c.rotateZ(0.05 * s * Math.sin(this.shT * 1.1)); c.rotateX(0.018 * s * Math.sin(this.shT * 2.3)); c.rotateY(0.018 * s * Math.sin(this.shT * 1.7)); const sh = this.playing ? (this.tall ? 0.105 : this.H2 < 540 ? 0.05 : 0.045) * this.H2 : 0; if (sh) c.setViewOffset(this.W2, this.H2, 0, sh, this.W2, this.H2); else c.clearViewOffset(); c.updateProjectionMatrix(); c.updateMatrixWorld();
   }
   render() {
-    if (!this.HS) return; const b = this.ball, c = this.cam; U.uPx.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / this.H2; const d = hyp(c.position.x - b.x, c.position.y - b.y, c.position.z - b.z), r = Math.max(0.055, d * U.uPx.value * (this.phase === 'fly' ? 5.2 : 3.6)); this.ballMesh.scale.setScalar(r); this.ballMesh.position.set(b.x, b.y + r * 0.95, b.z); this.ballMesh.visible = !(b.mode === 'done' && (b.result === 'cup' || b.result === 'water')); const gy = this.W.T.height(b.x, b.z), alt = b.y - gy; this.ballSh.visible = this.ballMesh.visible && gy > this.W.T.level - 0.1; this.ballSh.position.set(b.x, gy + 0.03, b.z); this.ballSh.scale.setScalar(r * (1.15 + Math.min(alt, 30) * 0.03));
-    const pd = hyp(c.position.x - this.W.T.pin.x, c.position.z - this.W.T.pin.z); this.HS.beacon.material.uniforms.uA.value = this.playing ? smooth(10, 40, pd) : 0; const s = clamp(pd * 0.02, 0.66, 3.2); if (this.me && this.playing) { const g = this.me.root.position; this.me.root.visible = hyp(g.x - c.position.x, g.z - c.position.z) > 1.75; } this.HS.pole.scale.set(s, s, s); this.HS.pole.visible = !(this.ball.result === 'cup' && this.phase === 'after') ;
+    if (!this.HS) return; const b = this.ball, c = this.cam; U.uPx.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / this.H2; const d = hyp(c.position.x - b.x, c.position.y - b.y, c.position.z - b.z), r = Math.max(0.055, d * U.uPx.value * (this.phase === 'fly' ? 5.2 : 3.6)); this.ballMesh.scale.setScalar(r); this.ballMesh.position.set(b.x, b.y + r * 0.95, b.z); const inCup = b.mode === 'done' && b.result === 'cup'; if (inCup) { const q = this.cupT, j = Math.max(0, 1 - q * 3.5) * 0.09, R = 0.075; this.ballMesh.scale.setScalar(R); this.ballMesh.position.set(b.x + Math.cos(q * 34) * j, this.W.T.height(b.x, b.z) + R * 0.9 - q * 0.5, b.z + Math.sin(q * 34) * j); } this.ballMesh.visible = !(b.mode === 'done' && (b.result === 'water' || (inCup && this.cupT > 0.34))); const gy = this.W.T.height(b.x, b.z), alt = b.y - gy; this.ballSh.visible = this.ballMesh.visible && !inCup && gy > this.W.T.level - 0.1; this.ballSh.position.set(b.x, gy + 0.03, b.z); this.ballSh.scale.setScalar(r * (1.15 + Math.min(alt, 30) * 0.03));
+    const pd = hyp(c.position.x - this.W.T.pin.x, c.position.z - this.W.T.pin.z); this.HS.beacon.material.uniforms.uA.value = this.playing ? smooth(10, 40, pd) : 0; const s = clamp(pd * 0.02, 0.66, 3.2); if (this.me && this.playing) { const g = this.me.root.position; this.me.root.visible = hyp(g.x - c.position.x, g.z - c.position.z) > 1.75; } this.HS.pole.scale.set(s, s, s); this.HS.pole.visible = !(this.ball.result === 'cup' && this.ball.mode === 'done');
     this.HS.update(this.paused ? (this.pt = (this.pt || this.t) + 0.016) : (this.pt = this.t), c); this.r.render(this.scene, c); this.speedLines();
   }
   speedLines() {
-    const g = this.lctx, w = this.lines.width, h = this.lines.height; this.lineK = lerp(this.lineK, this.paused ? 0 : this.lineGoal, 0.12); if (this.lineK < 0.02) { if (this._ld) g.clearRect(0, 0, w, h); this._ld = 0; return; } this._ld = 1; g.clearRect(0, 0, w, h); const cx = w / 2, cy = h * 0.45, R = hyp(w, h) * 0.6, n = Math.round(54 * Math.min(1, this.lineK * 1.3)); g.fillStyle = '#fff'; g.globalAlpha = Math.min(0.85, this.lineK * 1.1); g.beginPath(); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, r0 = R * (0.62 + Math.random() * 0.3), q = 0.004 + Math.random() * 0.012; g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a - q) * R * 1.4, cy + Math.sin(a - q) * R * 1.4); g.lineTo(cx + Math.cos(a + q) * R * 1.4, cy + Math.sin(a + q) * R * 1.4); } g.fill(); g.globalAlpha = 1;
+    const g = this.lctx, w = this.lines.width, h = this.lines.height; this.lineK = lerp(this.lineK, this.paused ? 0 : this.lineGoal, 0.12); if (this.lineK < 0.02) { if (this._ld) g.clearRect(0, 0, w, h); this._ld = 0; return; } this._ld = 1; g.clearRect(0, 0, w, h); const F = this.lineInk || (this.hc && this.phase === 'after') ? this.toScreen({ ...this.W.T.pin, y: this.W.T.height(this.W.T.pin.x, this.W.T.pin.z) }) : null, cx = F ? F.x : w / 2, cy = F ? F.y : h * 0.45, R = hyp(w, h) * 0.6, I = this.lineInk, n = Math.round((I ? 84 : 54) * Math.min(1, this.lineK * 1.3)); g.fillStyle = I ? '#1d1233' : '#fff'; g.globalAlpha = Math.min(I ? 0.95 : 0.85, this.lineK * 1.1); g.beginPath(); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, r0 = R * ((I ? 0.44 : 0.62) + Math.random() * 0.3), q = 0.004 + Math.random() * 0.012; g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a - q) * R * 1.4, cy + Math.sin(a - q) * R * 1.4); g.lineTo(cx + Math.cos(a + q) * R * 1.4, cy + Math.sin(a + q) * R * 1.4); } g.fill(); g.globalAlpha = 1;
   }
 }
 const lift = (p) => { const o = new Array(p.length); for (let i = 0; i < p.length; i += 3) { o[i] = p[i]; o[i + 1] = p[i + 1] + 0.12; o[i + 2] = p[i + 2]; } return o; };
-void wrapAngle;

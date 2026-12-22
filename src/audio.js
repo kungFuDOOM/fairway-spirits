@@ -15,10 +15,30 @@ class Audio {
     this.windBed = bed(420, 1.6, 'bandpass'); this.rainBed = bed(2600, 0.4, 'highpass'); this.next = c.currentTime + 0.1; if (c.state !== 'running') c.resume().catch(() => {});
   }
   setMute(m) { this.muted = m; try { localStorage.setItem('fs-mute', m ? '1' : '0'); } catch { /* */ } if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.03); }
-  setMusic(m) { this.music = m; try { localStorage.setItem('fs-music', m ? '1' : '0'); } catch { /* */ } if (this.ctx) this.mus.gain.setTargetAtTime(m ? 0.32 : 0, this.ctx.currentTime, 0.1); }
+  setMusic(m) { this.music = m; if (this.ctx) this.mus.gain.cancelScheduledValues(this.ctx.currentTime); try { localStorage.setItem('fs-music', m ? '1' : '0'); } catch { /* */ } if (this.ctx) this.mus.gain.setTargetAtTime(m ? 0.32 : 0, this.ctx.currentTime, 0.1); }
   weather(wind, rain) { if (!this.ctx) return; const t = this.ctx.currentTime; this.windBed.g.gain.setTargetAtTime(clamp((wind - 2) / 14, 0, 0.5) * 0.35, t, 0.3); this.windBed.fl.frequency.setTargetAtTime(300 + wind * 45, t, 0.4); this.rainBed.g.gain.setTargetAtTime(rain * 0.07, t, 0.4); }
   tone(f, d, o = {}) { const c = this.ctx; if (!c) return; const t = c.currentTime + (o.at || 0), s = c.createOscillator(), g = c.createGain(); s.type = o.type || 'sine'; s.frequency.setValueAtTime(f, t); if (o.to) s.frequency.exponentialRampToValueAtTime(o.to, t + d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(o.v ?? 0.3, t + (o.a ?? 0.004)); g.gain.exponentialRampToValueAtTime(0.0001, t + d); s.connect(g); g.connect(o.bus || this.sfx); if (o.rev) g.connect(this.rev); s.start(t); s.stop(t + d + 0.02); }
   noise(d, o = {}) { const c = this.ctx; if (!c) return; const t = c.currentTime + (o.at || 0), s = c.createBufferSource(); s.buffer = this.nb; s.loop = true; const f = c.createBiquadFilter(); f.type = o.type || 'bandpass'; f.Q.value = o.q ?? 1; f.frequency.setValueAtTime(o.f || 1000, t); if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + d); const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(o.v ?? 0.3, t + (o.a ?? 0.003)); g.gain.exponentialRampToValueAtTime(0.0001, t + d); s.connect(f); f.connect(g); g.connect(o.bus || this.sfx); if (o.rev) g.connect(this.rev); s.start(t, Math.random()); s.stop(t + d + 0.02); }
+  // Filtered saw pair: a small synth brass section.
+  brass(m, d, o = {}) {
+    const c = this.ctx; if (!c) return; const t = c.currentTime + (o.at || 0), g = c.createGain(), f = c.createBiquadFilter(), v = o.v ?? 0.12, cut = o.cut ?? 2600; f.type = 'lowpass'; f.Q.value = 1.2; f.frequency.setValueAtTime(cut * 0.25, t); f.frequency.linearRampToValueAtTime(cut, t + 0.05); f.frequency.exponentialRampToValueAtTime(cut * 0.4, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.02); g.gain.setValueAtTime(v * 0.85, t + d * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + d); f.connect(g); g.connect(this.sfx); if (o.rev) g.connect(this.rev);
+    for (const cents of [-7, 7]) { const s = c.createOscillator(); s.type = 'sawtooth'; s.detune.value = cents; s.frequency.setValueAtTime(N(m), t); if (o.bend) s.frequency.linearRampToValueAtTime(N(m + o.bend), t + d); s.connect(f); s.start(t); s.stop(t + d + 0.02); }
+  }
+  // Dip the score under a fanfare, then bring it back.
+  duck(s) { if (!this.ctx || !this.music) return; const t = this.ctx.currentTime, g = this.mus.gain; g.cancelScheduledValues(t); g.setTargetAtTime(0.07, t, 0.05); g.setTargetAtTime(0.32, t + s, 0.35); }
+  // Hole-out jingle. k is holeCall().hype: 0 is a wry little trombone, 4 is the full parade.
+  fanfare(k) {
+    if (!this.ctx) return; const B = (...a) => this.brass(...a), T = (...a) => this.tone(...a), Z = (...a) => this.noise(...a);
+    const chime = (ms, at, gap, v) => ms.forEach((m, i) => { T(N(m), 0.5, { type: 'triangle', v, at: at + i * gap, rev: 1 }); T(N(m + 12), 0.22, { v: v * 0.4, at: at + i * gap, rev: 1 }); });
+    const chord = (ms, at, d, v) => ms.forEach((m) => B(m, d, { at, v, rev: 1 })), boom = (at, v) => { T(130, 0.32, { to: 48, v, at }); Z(0.05, { f: 1800, v: v * 0.4, at }); }, crash = (at, v) => Z(1.1, { f: 6200, to: 3800, q: 0.4, v, at, type: 'highpass' });
+    this.duck([0.9, 1, 1.7, 2.1, 3][k]);
+    if (k === 0) { B(62, 0.17, { v: 0.09, cut: 1300 }); B(61, 0.17, { v: 0.09, cut: 1200, at: 0.2 }); B(60, 0.5, { v: 0.1, cut: 1100, at: 0.4, bend: -1.6 }); T(320, 0.16, { type: 'triangle', to: 640, v: 0.12, at: 0.98 }); return; }
+    if (k === 1) { chord([67, 71], 0, 0.14, 0.06); chord([67, 72, 76], 0.16, 0.6, 0.06); chime([84, 88, 91], 0.18, 0.07, 0.12); return; }
+    boom(0, 0.4); [67, 67, 67].forEach((m, i) => chord([m, m + 5], i * 0.1, 0.1, 0.07)); chord([72, 76, 79], 0.32, k > 2 ? 0.42 : 0.85, 0.075); boom(0.32, 0.5); crash(0.32, 0.05 + k * 0.02); chime([84, 88, 91, 96], 0.36, 0.06, 0.12);
+    if (k > 2) { chord([74, 77, 81], 0.74, 0.2, 0.075); chord([76, 79, 84], 0.96, k > 3 ? 0.5 : 1, 0.085); boom(0.96, 0.5); chime([88, 91, 96, 100, 103], 1, 0.055, 0.12); }
+    if (k > 3) { chord([77, 81, 84], 1.46, 0.22, 0.08); chord([79, 83, 86], 1.7, 0.22, 0.08); chord([72, 79, 84, 88], 1.94, 1.3, 0.085); B(48, 1.3, { at: 1.94, v: 0.12 }); boom(1.94, 0.6); boom(2.12, 0.35); crash(1.94, 0.14); chime([84, 88, 91, 96, 100, 103, 108], 1.98, 0.06, 0.12); }
+  }
   play(n, k = 1) {
     if (!this.ctx) return; const T = (...a) => this.tone(...a), Z = (...a) => this.noise(...a), r = 0.95 + Math.random() * 0.1;
     switch (n) {
@@ -32,7 +52,7 @@ class Audio {
       case 'splash': Z(0.55, { f: 1800, to: 380, q: 0.6, v: 0.65, rev: 1 }); for (let i = 0; i < 6; i++) T(500 + Math.random() * 900, 0.09, { to: 1500, v: 0.1, at: 0.12 + i * 0.07 }); break;
       case 'tree': for (let i = 0; i < 4; i++) Z(0.09, { f: 2400 + Math.random() * 2200, v: 0.3, at: i * 0.045 }); T(320, 0.07, { type: 'square', to: 150, v: 0.12 }); break;
       case 'pin': T(1900, 0.5, { type: 'triangle', v: 0.3, rev: 1 }); T(2850, 0.35, { v: 0.15, rev: 1 }); break;
-      case 'cup': [0, 0.07, 0.13, 0.18, 0.22].forEach((a, i) => { T(760 - i * 60 + Math.random() * 80, 0.07, { type: 'square', v: 0.16 - i * 0.022, at: a }); Z(0.03, { f: 1700, v: 0.25 - i * 0.03, at: a }); }); T(170, 0.25, { to: 90, v: 0.4, at: 0.24 }); break;
+      case 'cup': [0, 0.085, 0.155, 0.21, 0.255, 0.29].forEach((a, i) => { const q = 1 - i * 0.14, f = (i % 2 ? 1720 : 2080) * r; T(f, 0.09, { type: 'triangle', v: 0.24 * q, at: a }); T(f * 1.52, 0.05, { type: 'square', v: 0.045 * q, at: a }); Z(0.02, { f: 3400, q: 1.6, v: 0.34 * q, at: a }); T(520 - i * 30, 0.05, { type: 'triangle', v: 0.16 * q, at: a }); }); T(190, 0.2, { to: 88, v: 0.5, at: 0.33 }); if (k > 1) T(96, 0.5, { to: 34, v: 0.16 * k }); break;
       case 'lip': T(1300, 0.09, { type: 'triangle', v: 0.3 }); T(880, 0.14, { type: 'triangle', v: 0.25, at: 0.08 }); break;
       case 'tick': T(1100, 0.035, { type: 'square', v: 0.07 }); break;
       case 'tap': T(720, 0.06, { type: 'triangle', to: 1050, v: 0.2 }); break;

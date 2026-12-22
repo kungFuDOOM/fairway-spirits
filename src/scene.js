@@ -20,11 +20,11 @@ function terrainMat(T, th, shadowTex) {
     uniforms: {
       ...U, uSdf: { value: tex }, uShad: { value: shadowTex }, uOrg: { value: new THREE.Vector4(T.x0, T.z0, (T.nx - 1) * CELL, (T.nz - 1) * CELL) }, uRes: { value: new THREE.Vector2(T.nx, T.nz) },
       cR1: c(th.rough[0]), cR2: c(th.rough[1]), cF1: c(th.fair[0]), cF2: c(th.fair[1]), cG1: c(th.green[0]), cG2: c(th.green[1]), cFr: c(th.fringe), cS1: c(th.sand[0]), cS2: c(th.sand[1]), cK1: c(th.rock[0]), cK2: c(th.rock[1]), cSh: c(th.shore), cL: c(th.line), cA: c(th.accent),
-      uBk: v4(8), uPt: v4(6), uDc: v4(4), uDcC: { value: Array.from({ length: 4 }, () => new THREE.Vector4(1, 1, 1, 0)) }, uOb: { value: T.hole.ob }, uLevel: { value: T.level }, uGrid: { value: 0 }, uPin: { value: new THREE.Vector2(T.pin.x, T.pin.z) },
+      uBk: v4(8), uPt: v4(6), uDc: v4(4), uDcC: { value: Array.from({ length: 4 }, () => new THREE.Vector4(1, 1, 1, 0)) }, uOb: { value: T.hole.ob }, uLevel: { value: T.level }, uGrid: { value: 0 }, uBurst: { value: new THREE.Vector4(0, 0, -9, 0) }, uBurstC: { value: col('#fff') }, uPin: { value: new THREE.Vector2(T.pin.x, T.pin.z) },
     },
     vertexShader: `${GLSL} varying vec3 vW,vN; void main(){ vW=position; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
     fragmentShader: /* glsl */ `${GLSL}
-      uniform sampler2D uSdf,uShad;uniform vec4 uOrg;uniform vec2 uRes,uPin;uniform vec3 cR1,cR2,cF1,cF2,cG1,cG2,cFr,cS1,cS2,cK1,cK2,cSh,cL,cA;uniform vec4 uBk[8],uPt[6],uDc[4],uDcC[4];uniform float uOb,uLevel,uGrid;varying vec3 vW,vN;
+      uniform sampler2D uSdf,uShad;uniform vec4 uOrg;uniform vec2 uRes,uPin;uniform vec3 cR1,cR2,cF1,cF2,cG1,cG2,cFr,cS1,cS2,cK1,cK2,cSh,cL,cA;uniform vec4 uBk[8],uPt[6],uDc[4],uDcC[4];uniform float uOb,uLevel,uGrid;uniform vec4 uBurst;uniform vec3 uBurstC;varying vec3 vW,vN;
       float edge(float s,float w){ float f=fwidth(s)*.75+.0001; return 1.-smoothstep(w-f,w+f,abs(s)); }
       float fill(float s){ float f=fwidth(s)*.75+.0001; return 1.-smoothstep(-f,f,s); }
       void main(){ vec2 p=vW.xz; vec2 uv=((p-uOrg.xy)/uOrg.zw*(uRes-1.)+.5)/uRes; vec4 s=texture2D(uSdf,uv); vec3 N=normalize(vN); float dist=length(cameraPosition-vW);
@@ -40,7 +40,7 @@ function terrainMat(T, th, shadowTex) {
       float pt=1e3; for(int i=0;i<6;i++){ vec4 b=uPt[i]; if(b.w>.01)pt=min(pt,length(p-b.xy)-b.z*b.w+(n2-.5)*2.2); }
       // fairway stripes
       float st=step(.5,fract((p.y+p.x*.45)/15.)); vec3 fc=mix(cF1,cF2,st); fc*=1.+(vn(p*2.7)-.5)*.05*nearK;
-      float ff=fill(fw); c=mix(c,fc,ff); c=mix(c,cL,edge(fw,.09)*.75*(1.-smoothstep(90.,260.,dist)));
+      float ff=fill(fw); c=mix(c,mix(cR1,cF2,.42),fill(fw-1.5)); c=mix(c,fc,ff); c=mix(c,cL,edge(fw,.09)*.75*(1.-smoothstep(90.,260.,dist)));
       vec3 jc=mix(cR2*.74,cR1*.8,step(.5,vn(p*1.6))); c=mix(c,jc,fill(pt)); c=mix(c,cL*.7,edge(pt,.12)*step(pt,50.));
       // fringe + green
       c=mix(c,cFr,fill(g-1.7)); vec2 ck=floor((p+vec2(p.y,-p.x)*.35)/2.6); vec3 gc=mix(cG1,cG2,mod(ck.x+ck.y,2.)); c=mix(c,gc,fill(g)); c=mix(c,cL,edge(g,.06)*.6); c=mix(c,vec3(1.),edge(g-.12,.035)*.45);
@@ -73,6 +73,11 @@ function terrainMat(T, th, shadowTex) {
       for(int i=0;i<4;i++){ vec4 d=uDc[i],k=uDcC[i]; if(k.w<.01)continue; vec2 q=p-d.xy; float r=length(q),R=d.z; if(r>R*1.7)continue; float an=atan(q.y,q.x);
         float ring=edge(r-R,max(.1,R*.045)),ds=step(.3,fract(an*1.27324*1.+uTime*.35)); float in_=edge(r-R*.55,max(.05,R*.022)); float pul=fract(uTime*.8); float pr=edge(r-R*pul,max(.05,R*.03))*(1.-pul);
         float cr=(step(abs(q.x),R*.03)+step(abs(q.y),R*.03))*step(R*.8,r)*step(r,R*1.35); float a=d.w<.5?max(max(ring*ds,in_*.7),pr*.8):max(ring,max(cr,in_*ds)); a=max(a,step(r,R)*.13); o=mix(o,k.rgb,clamp(a,0.,1.)*k.w); }
+      // hole-out shockwave: inked rings that race out from the cup and thin to nothing (they hug the green, so nothing z-fights)
+      if(uBurst.w>0.){ vec2 q=p-uBurst.xy; float r=length(q),t=uTime-uBurst.z; if(t<1.5&&r<uBurst.w*1.2){ float an=atan(q.y,q.x)*1.27324; float pop=clamp(t/.26,0.,1.);
+        if(pop<1.){ float sp=abs(fract(an*1.5)-.5)*2.; o=mix(o,vec3(1.),fill(r-uBurst.w*.42*(1.-pop*pop)*mix(.35,1.,sp*sp))); }
+        for(int j=0;j<3;j++){ float u=(t-float(j)*.15)/.85; if(u<=0.||u>=1.)continue; float e=1.-(1.-u)*(1.-u)*(1.-u),R=uBurst.w*e*(1.-.17*float(j)); if(j==0)R*=1.+.09*(abs(fract(an*2.)-.5)*4.-1.)*(1.-u);
+          float w=uBurst.w*(j==1?.026:.052)*(1.-u),d=abs(r-R); o=mix(o,cL*.55,fill(d-w-.03)); o=mix(o,j==1?vec3(1.):uBurstC,fill(d-w)); o=mix(o,vec3(1.),fill(d-w*.36)); } } }
       gl_FragColor=vec4(o,1.); }`,
   });
 }
@@ -88,7 +93,8 @@ function waterMat(T, th, sdf, sea) {
       void main(){ vec2 p=vW.xz; vec2 q=(p-uOrg.xy)/uOrg.zw; float w=-40.; vec2 cq=clamp(q,0.,1.); w=texture2D(uSdf,(cq*(uRes-1.)+.5)/uRes).a; float outk=length((q-cq)*uOrg.zw); w-=outk;
       float dist=length(cameraPosition-vW); float sc=uSea>.5?.16:.42; vec2 d=cell(p*sc+uWind*uTime*.03*0.+vec2(uTime*.06,uTime*.09)); float ln=1.-smoothstep(.05,.09,d.y-d.x);
       float k=smoothstep(.45,.5,vn(p*.06+uTime*.05)); vec3 c=mix(a,b,k*.55); c=mix(c,b*1.12,(1.-smoothstep(.2,.24,d.x))*.5*(1.-smoothstep(80.,220.,dist))); c=mix(c,f,ln*(.55-.3*uNeon)*(1.-smoothstep(90.,300.,dist)));
-      c=mix(c,b*1.15,smoothstep(.3,.5,vH)*.5);
+      c=mix(c,b*1.15,smoothstep(.3,.5,vH)*.5); c=mix(c,min(b*1.12+.04,vec3(1.)),smoothstep(7.,1.5,-w)*.42); // shallows
+      float gl=step(.9,vn(vec2(p.x*.5+uTime*.22,p.y*2.3-uTime*.1)))*step(.55,vn(p*.11-uTime*.07)); c=mix(c,f,gl*.6*smoothstep(10.,26.,dist)*(1.-smoothstep(130.,320.,dist))); // flat sun glints
       // shore foam: breathing bands
       float s=-w+(vn(p*.8+uTime*.3)-.5)*1.1; float fo=1.-smoothstep(1.,1.15,s-1.+sin(uTime*1.3+p.x*.1)*.25); float bd=1.-smoothstep(.12,.2,abs(s-3.2-sin(uTime*.9+p.y*.1)*.6)); c=mix(c,f,clamp(fo+bd*.7,0.,1.)*mix(.92,.6,uNeon));
       if(uSea>.5){ float s3=1.-smoothstep(.2,.34,abs(s-6.5-sin(uTime*.7)*1.2)); c=mix(c,f,s3*.45); }
@@ -223,7 +229,7 @@ export class HoleScene {
     const by = {}; for (const t of this.W.trees) { const k = t.kind + '|' + Math.floor(-t.z / 85); (by[k] ||= []).push(t); }
     this.lods = [];
     const mk = (kind, hi, list) => { const m = new THREE.InstancedMesh(tg(kind, hi), (this['tm' + kind] ||= toon({ vc: 1, sway: 1, dapple: 1 })), list.length); list.forEach((t, i) => setInst(m, i, t.x, t.y, t.z, t.rot, t.s)); m.computeBoundingSphere(); return m; };
-    this.treeInk = ink({ sway: 1, w: 1.5, max: 0.09, color: this.th.ink });
+    this.treeInk = ink({ sway: 1, w: 1.7, max: 0.09, color: this.th.ink });
     for (const k in by) { const list = by[k], kind = k.split('|')[0], hi = mk(kind, true, list), lo = mk(kind, false, list), o = new THREE.InstancedMesh(tg(kind, true), this.treeInk, list.length); o.instanceMatrix = hi.instanceMatrix; o.computeBoundingSphere(); this.add(hi); this.add(lo); this.add(o); this.lods.push({ hi, lo, o, c: hi.boundingSphere.center }); }
     // dynamic overgrowth pool
     const dk = (this.dk = this.W.hole.id === 'neon' ? 'neon' : 'sakura'); this.dynT = new THREE.InstancedMesh(tg(dk, true), toon({ vc: 1, sway: 1, dapple: 1 }), 24); this.dynO = new THREE.InstancedMesh(tg(dk, true), this.treeInk, 24); this.dynO.instanceMatrix = this.dynT.instanceMatrix; this.dynT.frustumCulled = this.dynO.frustumCulled = false; this.dynT.count = this.dynO.count = 0; this.add(this.dynT); this.add(this.dynO);
@@ -236,12 +242,12 @@ export class HoleScene {
     const m = new THREE.InstancedMesh(g, toon({ side: THREE.DoubleSide, rim: 0 }), list.length), c1 = col(this.th.rough[0]), c2 = col(this.th.fair[1]); const c = new THREE.Color(), fl = neon ? ['#ff6fe0', '#5ff4ff'] : this.W.hole.id === 'cliff' ? ['#ffffff', '#ffe27a'] : ['#ffffff', '#ff9cc6', '#ffe27a'];
     list.forEach(([x, z], i) => { setInst(m, i, x, T.height(x, z) - 0.03, z, r() * 6, r.range(0.8, 1.7)); m.setColorAt(i, r() < 0.07 ? c.set(r.pick(fl)) : c.copy(c1).lerp(c2, r() * 0.7)); }); m.frustumCulled = false; this.tufts = this.add(m);
   }
-  prop(geo, x, z, rot = 0, s = 1, dy = 0, w = 2) { const m = inked(geo, toon({ vc: 1 }), w, 0.09, this.th.ink); m.position.set(x, this.gy(x, z) + dy, z); m.rotation.y = rot; m.scale.setScalar(s); return this.add(m); }
+  prop(geo, x, z, rot = 0, s = 1, dy = 0, w = 2.2) { const m = inked(geo, toon({ vc: 1, rim: 0.4 }), w, 0.09, this.th.ink); m.position.set(x, this.gy(x, z) + dy, z); m.rotation.y = rot; m.scale.setScalar(s); return this.add(m); }
   buildProps() {
     const id = this.W.hole.id, T = this.T, r = this.r, neon = !!this.th.neon;
     // tee markers
     for (const s of [-1, 1]) this.prop(merge([{ g: new THREE.SphereGeometry(0.16, 12, 8), p: [0, 0.14, 0], c: neon ? '#3df6ff' : '#ff5a6e', e: neon }]), s * 2.6, -1.2);
-    const rocks = (n, pred) => { const g = merge([{ g: rockGeo(id.length), c: this.th.rock[0], c2: this.th.rock[1] }]), L = []; for (let i = 0; i < 4000 && L.length < n; i++) { const x = r.range(T.x0 + 5, T.x0 + T.nx * CELL - 5), z = r.range(T.z0 + 5, T.z0 + T.nz * CELL - 5); if (pred(x, z)) L.push([x, z]); } if (!L.length) return; const m = new THREE.InstancedMesh(g, toon({ vc: 1 }), L.length), o = new THREE.InstancedMesh(g, ink({ w: 1.8, max: 0.08, color: this.th.ink }), L.length); L.forEach(([x, z], i) => setInst(m, i, x, Math.max(T.height(x, z), T.level - 0.2), z, r() * 6, r.range(0.35, id === 'cliff' ? 2.6 : 1.1))); o.instanceMatrix = m.instanceMatrix; m.frustumCulled = o.frustumCulled = false; this.add(m); this.add(o); };
+    const rocks = (n, pred) => { const g = merge([{ g: rockGeo(id.length), c: this.th.rock[0], c2: this.th.rock[1] }]), L = []; for (let i = 0; i < 4000 && L.length < n; i++) { const x = r.range(T.x0 + 5, T.x0 + T.nx * CELL - 5), z = r.range(T.z0 + 5, T.z0 + T.nz * CELL - 5); if (pred(x, z)) L.push([x, z]); } if (!L.length) return; const m = new THREE.InstancedMesh(g, toon({ vc: 1, rim: 0.42 }), L.length), o = new THREE.InstancedMesh(g, ink({ w: 2, max: 0.08, color: this.th.ink }), L.length); L.forEach(([x, z], i) => setInst(m, i, x, Math.max(T.height(x, z), T.level - 0.2), z, r() * 6, r.range(0.35, id === 'cliff' ? 2.6 : 1.1))); o.instanceMatrix = m.instanceMatrix; m.frustumCulled = o.frustumCulled = false; this.add(m); this.add(o); };
     if (id === 'sakura') {
       this.prop(torii(false), 0, -72, 0, 1.25); this.prop(torii(false), -9, -352, 0, 1.1);
       const bz = -T.fairCurve.reduce((b, p) => (Math.abs(p[1] - 270) < Math.abs(b[1] - 270) ? p : b))[1]; const b = this.add(inked(bridge(13), toon({ vc: 1 }), 2, 0.07, this.th.ink)); b.position.set(-1, T.level + 0.7, bz + 1);
@@ -273,8 +279,12 @@ export class HoleScene {
     const fg = new THREE.PlaneGeometry(1.7, 1.05, 12, 4); fg.translate(0.85, 0, 0); this.fm = toon({ side: THREE.DoubleSide, map: canvasTex(256, 160, (c) => { c.fillStyle = neon ? '#ff4fd8' : '#ff4a5f'; c.fillRect(0, 0, 256, 160); c.strokeStyle = '#2b1d3a'; c.lineWidth = 8; c.strokeRect(4, 4, 248, 152); c.fillStyle = '#fff'; c.font = '900 110px "Hiragino Sans","Noto Sans CJK JP","Noto Serif CJK JP",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(this.W.hole.jp, 128, 86); }), rim: 0, em: neon ? 0.7 : 0 });
     this.fm.vertexShader = this.fm.vertexShader.replace('vec4 w=m*vec4(p,1.);', 'float fk=p.x*.42; p.z+=sin(uTime*7.-p.x*4.)*.16*fk; p.y-=fk*.12*(1.+sin(uTime*3.)*.3); vec4 w=m*vec4(p,1.);'); this.flag = new THREE.Mesh(fg, this.fm); this.flag.position.y = 3.05; pole.add(this.flag); g.add(pole); g.position.set(p.x, this.gy(p.x, p.z), p.z); this.add(g);
     this.beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 60, 10, 1, true).translate(0, 30, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...U, uC: { value: col(this.th.accent) }, uA: { value: 1 } }, vertexShader: `varying float y; void main(){ y=position.y/60.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`, fragmentShader: `uniform vec3 uC;uniform float uA,uTime;varying float y; void main(){ gl_FragColor=vec4(uC,(1.-y)*(.34+.1*sin(uTime*3.+y*30.))*uA); }` })); this.beacon.renderOrder = 6; g.add(this.beacon);
+    // light that spills up out of the cup on a hole-out: two flat steps, no blur
+    this.glow = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.17, 2.1, 24, 1, true).translate(0, 1.05, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uC: { value: col('#fff') }, uK: { value: 0 }, uTime: U.uTime }, vertexShader: `varying vec2 q; void main(){ q=vec2(uv.x,position.y/2.1); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`, fragmentShader: `uniform vec3 uC;uniform float uK,uTime;varying vec2 q; void main(){ float ray=step(.42,fract(q.x*9.+uTime*.35)),h=uK*(.62+.38*ray); float a=(step(q.y,h)*.2+step(q.y,h*.55)*.24)*min(1.,uK*2.); if(a<.01)discard; gl_FragColor=vec4(mix(uC,vec3(1.),step(q.y,h*.55)*.6),a); }` })); this.glow.renderOrder = 6; this.glow.visible = false; this.glow.frustumCulled = false; g.add(this.glow);
   }
   decal(i, x, z, r, color, a, style = 0) { this.tu.uDc.value[i].set(x, z, r, style); const c = (this._c ||= new THREE.Color()).set(color); this.tu.uDcC.value[i].set(c.r, c.g, c.b, a); }
+  // Hole-out: shockwave on the green plus a shaft of light. k is holeCall().hype.
+  burst(k, color) { const p = this.T.pin; this.tu.uBurst.value.set(p.x, p.z, U.uTime.value, 1.9 + k * 0.75); this.tu.uBurstC.value.set(color); this.glow.material.uniforms.uC.value.set(color); this.glowT = k > 1 ? U.uTime.value : null; this.glowD = 1 + k * 0.3; }
   noDecal(i) { this.tu.uDcC.value[i].w = 0; }
 
   update(t, cam) {
@@ -287,6 +297,7 @@ export class HoleScene {
     if (D.length) this.dynT.instanceMatrix.needsUpdate = true;
     for (const l of this.lods) { const near = l.c.distanceTo(cam.position) < 125; l.hi.visible = l.o.visible = near; l.lo.visible = !near; }
     const p = this.T.pin; this.pin.position.y = this.gy(p.x, p.z); this.flag.rotation.y = Math.atan2(-W.wind.z, W.wind.x);
+    if (this.glowT != null) { const u = (t - this.glowT) / this.glowD; this.glow.visible = u < 1; this.glow.material.uniforms.uK.value = Math.min(1, u * 7) * (1 - smooth(0.55, 1, u)); if (u >= 1) this.glowT = null; }
     this.camP = cam.position; for (const a of this.anim) a(t);
   }
   dispose() { this.group.traverse((o) => { if (o.geometry && !Object.values(geoCache).includes(o.geometry)) o.geometry.dispose(); const m = o.material; if (m) { for (const k in m.uniforms || {}) { const v = m.uniforms[k].value; if (v && v.isTexture) v.dispose(); } if (m.map) m.map.dispose(); m.dispose(); } if (o.isInstancedMesh) o.dispose(); }); this.group.removeFromParent(); }

@@ -26,3 +26,6 @@ export function noise(x, y) {
 }
 export const fbm = (x, y) => noise(x, y) * 0.6 + noise(x * 2.1 + 9, y * 2.1) * 0.28 + noise(x * 4.3, y * 4.3 + 5) * 0.12;
 export const yards = (m) => Math.round(m * 1.09361);
+export const feet = (m) => Math.round(m * 3.28084);
+// Distances the way golfers say them: putts in feet, everything else in yards.
+export const dist = (m, putt) => (putt ? `${feet(m)} ft` : `${yards(m)} yd`);

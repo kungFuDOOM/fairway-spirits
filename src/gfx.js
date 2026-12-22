@@ -4,18 +4,18 @@ THREE.ColorManagement.enabled = false;
 
 export const THEMES = {
   sakura: {
-    sun: [0.55, 0.7, 0.42], shade: '#8c86c9', rim: '#fff3d6', fog: '#f6d3e2', fogNear: 170, fogFar: 760, skyTop: '#2f7fe0', skyMid: '#8fd0fb', skyLow: '#ffdce8',
-    rough: ['#4fae57', '#3f9a50'], fair: ['#8fdc5e', '#7bcf54'], green: ['#b9f27c', '#a8e870'], fringe: '#69c455', sand: ['#ffe9b0', '#f2d08a'], rock: ['#a89a94', '#8c7d80'], shore: '#d9c79a',
-    water: ['#2f9fd8', '#5cc6ee', '#e9fbff'], line: '#2a5a3c', accent: '#ff7fb2', ink: '#2b1d3a',
+    sun: [0.55, 0.7, 0.42], shade: '#8c86c9', rim: '#fff3d6', fog: '#f6d3e2', fogNear: 170, fogFar: 760, skyTop: '#2674de', skyMid: '#86cdfd', skyLow: '#ffd9e6',
+    rough: ['#42a258', '#338e50'], fair: ['#94df5a', '#7dd04f'], green: ['#c0f581', '#aceb6e'], fringe: '#62c052', sand: ['#ffefbe', '#f3cb7c'], rock: ['#a89a94', '#8c7d80'], shore: '#d9c79a',
+    water: ['#2390dc', '#55caf4', '#f0fcff'], line: '#235238', accent: '#ff7fb2', ink: '#2b1d3a',
   },
   cliff: {
-    sun: [0.55, 0.6, 0.35], shade: '#6d7fae', rim: '#ffe7b0', fog: '#b9cbd8', fogNear: 120, fogFar: 620, skyTop: '#34496b', skyMid: '#7f9cb8', skyLow: '#f3dcae',
-    rough: ['#5c9c62', '#4b8a5a'], fair: ['#8fcf6b', '#7fc262'], green: ['#b7ea86', '#a7de78'], fringe: '#6cb35e', sand: ['#fbe6ba', '#e6c891'], rock: ['#8d8596', '#6d6680'], shore: '#8d8596',
-    water: ['#1c6a92', '#2f8fb0', '#eefaff'], line: '#24453f', accent: '#ffd34d', ink: '#1d2036',
+    sun: [0.55, 0.6, 0.35], shade: '#6d7fae', rim: '#ffe7b0', fog: '#b9cbd8', fogNear: 120, fogFar: 620, skyTop: '#2c4470', skyMid: '#7a9cbe', skyLow: '#f3dcae',
+    rough: ['#4f9160', '#407e57'], fair: ['#97d569', '#82c55d'], green: ['#bdee87', '#aae076'], fringe: '#6cb35e', sand: ['#fbe6ba', '#e6c891'], rock: ['#8d8596', '#6d6680'], shore: '#8d8596',
+    water: ['#17648f', '#2b92b8', '#eefaff'], line: '#24453f', accent: '#ffd34d', ink: '#1d2036',
   },
   neon: {
     sun: [0.5, 0.72, 0.3], shade: '#5a4fb0', rim: '#8ff6ff', fog: '#3a2170', fogNear: 110, fogFar: 640, skyTop: '#0c0830', skyMid: '#33187a', skyLow: '#d23fa4',
-    rough: ['#1f5f78', '#1a4f6e'], fair: ['#2fa58e', '#28937f'], green: ['#5ff0b0', '#4bdc9f'], fringe: '#2f9e92', sand: ['#d8b6ff', '#a884e6'], rock: ['#5a4a96', '#41357a'], shore: '#6a4fb8',
+    rough: ['#1b5674', '#174768'], fair: ['#33b196', '#2a9d85'], green: ['#5ff0b0', '#4bdc9f'], fringe: '#2f9e92', sand: ['#d8b6ff', '#a884e6'], rock: ['#5a4a96', '#41357a'], shore: '#6a4fb8',
     water: ['#1a1f86', '#3b3fd0', '#5ff4ff'], line: '#0e2747', accent: '#ff4fd8', ink: '#0d0626', neon: 1,
   },
 };
@@ -82,9 +82,10 @@ export function toon(o = {}) {
         l+=(vn(vW.xz*2.3+vW.y*1.9)-.5)*.34+(vn(vW.zy*5.1+vW.x*2.)-.5)*.14;
       #endif
       float e=max(uEm,vEm);
-      float s1=smoothstep(.47,.5,l), s2=smoothstep(.8,.83,l), s0=smoothstep(.2,.24,l);
+      float aa=clamp(fwidth(l)*.8,.002,.03); // steps stay about a pixel wide at any distance
+      float s1=smoothstep(.485-aa,.485+aa,l), s2=smoothstep(.815-aa,.815+aa,l), s0=smoothstep(.22-aa,.22+aa,l);
       vec3 c=mix(b*uShade,b,s1); c=mix(c*mix(vec3(.8,.78,.92),vec3(1.),s0),c,s1); c=mix(c,min(b*1.13+.045,vec3(1.)),s2);
-      float rim=smoothstep(.62,.7,1.-max(dot(N,V),0.))*step(.35,l+uNeon*.3); c=mix(c,uRim,rim*uRimK);
+      float fr=1.-max(dot(N,V),0.),ra=clamp(fwidth(fr),.004,.05); float rim=smoothstep(.68-ra,.68+ra,fr)*step(.35,l+uNeon*.3); c=mix(c,uRim,rim*uRimK*mix(.55,1.15,s1)); // thin edge light, strongest on the sunny side
       #ifdef SPEC
         vec3 H=normalize(uSun+V); c+=smoothstep(.93,.95,max(dot(N,H),0.))*.55;
       #endif
@@ -157,12 +158,12 @@ export class Ribbon {
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('nxt', new THREE.BufferAttribute(this.nxt, 3)); g.setAttribute('side', new THREE.BufferAttribute(this.side, 1)); g.setAttribute('u', new THREE.BufferAttribute(this.u, 1)); g.setIndex(new THREE.BufferAttribute(ix, 1));
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, depthTest: o.depthTest ?? true, side: THREE.DoubleSide, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: { ...U, uCol: { value: col(o.color || '#fff') }, uCol2: { value: col(o.color2 || o.color || '#fff') }, uW: { value: o.w || 4 }, uMin: { value: o.min || 0.02 }, uDash: { value: o.dash || 0 }, uA: { value: o.alpha ?? 1 }, uFade: { value: o.fade ? 1 : 0 } },
+      uniforms: { ...U, uCol: { value: col(o.color || '#fff') }, uCol2: { value: col(o.color2 || o.color || '#fff') }, uW: { value: o.w || 4 }, uMin: { value: o.min || 0.02 }, uDash: { value: o.dash || 0 }, uA: { value: o.alpha ?? 1 }, uFade: { value: o.fade ? 1 : 0 }, uEdge: { value: col(o.ink || '#000') }, uEdgeK: { value: o.ink ? 1 : 0 } },
       vertexShader: `${GLSL} attribute vec3 nxt;attribute float side,u;uniform float uW,uMin,uFade;varying float vU,vS;
         void main(){ vU=u;vS=side; vec4 a=viewMatrix*vec4(position,1.),b=viewMatrix*vec4(nxt,1.); vec2 d=b.xy/max(.1,-b.z)-a.xy/max(.1,-a.z); d=length(d)>1e-6?normalize(d):vec2(1,0);
         float w=max(uMin,-a.z*uPx*uW)*(uFade>.5?mix(.15,1.,u):1.); a.xy+=vec2(-d.y,d.x)*side*w; gl_Position=projectionMatrix*a; }`,
-      fragmentShader: `${GLSL} uniform vec3 uCol,uCol2;uniform float uDash,uA,uFade;varying float vU,vS;
-        void main(){ float a=uA; if(uDash>0.){ float f=fract(vU*uDash-uTime*1.6); a*=smoothstep(0.,.08,f)*(1.-smoothstep(.58,.66,f)); } if(uFade>.5)a*=vU*vU; vec3 c=mix(uCol2,uCol,smoothstep(.35,.6,1.-abs(vS))); a*=smoothstep(1.,.8,abs(vS)); if(a<.01)discard; gl_FragColor=vec4(c,a); }`,
+      fragmentShader: `${GLSL} uniform vec3 uCol,uCol2,uEdge;uniform float uDash,uA,uFade,uEdgeK;varying float vU,vS;
+        void main(){ float a=uA; if(uDash>0.){ float f=fract(vU*uDash-uTime*1.6); a*=smoothstep(0.,.08,f)*(1.-smoothstep(.58,.66,f)); } if(uFade>.5)a*=vU*vU; vec3 c=mix(uCol2,uCol,smoothstep(.35,.6,1.-abs(vS))); c=mix(c,uEdge,uEdgeK*smoothstep(.72,.8,abs(vS))*.85); a*=smoothstep(1.,mix(.8,.93,uEdgeK),abs(vS)); if(a<.01)discard; gl_FragColor=vec4(c,a); }`,
     });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = o.order ?? 5; this.set([]);
   }

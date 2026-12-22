@@ -31,12 +31,15 @@ They differ in looks, portraits, callouts and dialogue. The physics are identica
 | | Touch / mouse | Keyboard |
 |---|---|---|
 | Swing | Tap SWING three times: start, power, strike on the pink strip | Space |
-| Aim | Drag the view, or ◀ ▶ | ← → (Shift = fine) |
+| Aim | Drag sideways, or ◀ ▶ | ← → (Shift = fine) |
+| Distance | Drag up or down | ↑ ↓ (Shift = fine) |
 | Club | Tap a club | 1 to 4 |
 | Spin | Drag the dot on the ball | W A S D, Q resets |
 | Spirit Drive / Quake Drive (full bar) | Tap SPIRIT DRIVE / QUAKE DRIVE | E |
-| Scout landing zone | Scout, or tap the map | V |
+| Scout and move the target | Scout (or tap the map), then drag or tap the course | V |
 | Counter the Course | Tap COUNTER! | Space |
+
+The glowing yellow marker on the power bar is the power that reaches your target. Chips and putts sweep slower than full swings.
 
 **As the Course**
 
@@ -60,7 +63,7 @@ npm test          # physics tests, then full rounds in headless Chrome
 npm run balance   # AI golfer vs idle / random / smart Course
 ```
 
-`node tests/browser.mjs [desktop|portrait|landscape|layout|picker] [golfer|daichi|course]` runs one part of the browser suite. Screenshots go to `tests/shots/`.
+`node tests/browser.mjs [desktop|portrait|landscape|layout|picker|target|holeout] [golfer|daichi|course]` runs one part of the browser suite. `VIEW=portrait` keeps one screen and `JOBS=4` caps the number of browsers. Screenshots go to `tests/shots/`.
 
 `tests/browser.mjs` uses `/usr/bin/google-chrome`; set `CHROME` to use another binary.
 
@@ -68,6 +71,8 @@ npm run balance   # AI golfer vs idle / random / smart Course
 |---|---|
 | `src/holes.js`, `terrain.js` | Hole data, height field, surfaces |
 | `src/physics.js`, `world.js` | Ball flight and roll, wind, rain, summoned hazards |
+| `src/aim.js` | Target spot to aim and power, gauge speed |
+| `src/holeout.js` | Which callout a holed ball earns, and how big the celebration is |
 | `src/ai.js`, `turn.js` | Golfer planner, Course energy, scoring and composure rules |
 | `src/scene.js`, `gfx.js`, `sky.js`, `particles.js` | Cel-shaded three.js rendering |
 | `src/character.js`, `portraits.js`, `lines.js` | 3D golfers, SVG portraits, cast list and dialogue |

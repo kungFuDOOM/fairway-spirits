@@ -2,3 +2,4 @@ node_modules/
 tests/shots/
 *.log
 BRIEF.md
+POLISH.md
