@@ -11,3 +11,6 @@
 .short .villain .op-name.spirit{bottom:auto;top:10%;left:9vw;font-size:21vw}.short .villain .op-logo.fin{top:26%;font-size:24vw}
 .tr-hud.end{left:50%;top:auto;bottom:7%;translate:-50% 0;transform-origin:50% 50%;text-align:center}.tr-hud.end small{margin:auto}.tr-hud p{white-space:nowrap}.short .tr-hud.end{left:50%;top:auto;bottom:10%;font-size:15vw}.short .end .op-big.mid{width:172vw}.short .villain .op-name.spirit i{display:none}
 .short .opening .op-big.mid~.op-cap{bottom:18%}
+/* Landscape: counter top left, everything else out of its corner. */
+body:not(.short) .villain .op-brush.l{left:auto;right:3vw;top:8%;font-size:19vh}body:not(.short) .tr-hud.end{left:4%;bottom:auto;top:9%;translate:none;text-align:left;font-size:13vh}body:not(.short) .tr-hud.end small{margin:0}
+body:not(.short) .tr-word{font-size:min(calc(110vw/var(--n)),34vh);top:27%}body:not(.short) .tr-word.low{top:74%}body:not(.short) .villain .op-logo.fin{top:75%;font-size:19vh}
