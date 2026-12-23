@@ -73,7 +73,7 @@ class Audio {
     }
   }
   // The opening theme replaces the generative score while it plays. Returns the song, whose clock drives the picture.
-  opening() { this.endOpening(0.05); if (this.ctx) this.song = new Song(this); return this.song; }
+  opening(score) { this.endOpening(0.05); if (this.ctx) this.song = new Song(this, score); return this.song; }
   endOpening(s) { if (!this.song) return; this.song.stop(s); this.song = null; this.next = this.ctx.currentTime + (s || 0) + 0.1; this.step = 0; }
   // Generative score: plucked pentatonic lead over a soft bass; scale + tempo per theme.
   tick() {

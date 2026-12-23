@@ -8,6 +8,7 @@
     "build": "esbuild src/main.js --bundle --minify --format=iife --target=es2020,safari16 --outfile=game.js --legal-comments=eof",
     "watch": "esbuild src/main.js --bundle --sourcemap=inline --format=iife --outfile=game.js --watch",
     "serve": "python3 -m http.server 8080",
+    "film": "node trailers/film.mjs",
     "balance": "node tests/balance.mjs",
     "test": "node tests/physics.test.mjs && node tests/browser.mjs"
   },

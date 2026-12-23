@@ -76,6 +76,15 @@ npm run balance   # AI golfer vs idle / random / smart Course
 
 `tests/browser.mjs` uses `/usr/bin/google-chrome`; set `CHROME` to use another binary.
 
+### Trailers
+
+`npm run film -- <show> [portrait|landscape]` renders a video with sound to `trailers/out/` (not committed). It needs `ffmpeg`. Portrait is 1080x1920 for TikTok, Reels and Shorts, with words kept clear of the app buttons; landscape is 1920x1080.
+
+- `opening`: the in-game opening.
+- `villain`: Shibahime's trailer, "You are the golf course".
+
+`--still 1.5,8` saves only those seconds as pictures, for checking a change. A show is a shot list plus a score: copy `trailers/villain.js` and add it to `trailers/studio.js`. None of this ships in `game.js`.
+
 | File | Role |
 |---|---|
 | `src/holes.js`, `terrain.js` | Hole data, height field, surfaces |

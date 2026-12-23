@@ -12,9 +12,9 @@ import { clamp, lerp, smooth, easeIn, easeInOut, easeOut } from './util.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), at = (bar, beat = 0) => bar * BAR + beat * BEAT;
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstElementChild; };
-const END = at(25), INK = '#1d1233', FACE = '"OpKanji","Hiragino Sans","Noto Sans CJK JP",sans-serif';
+const INK = '#1d1233', FACE = '"OpKanji","Hiragino Sans","Noto Sans CJK JP",sans-serif';
 const MOVES = { 'Gale Shift': '突風', 'Bunker Bloom': '砂漠', 'Tempest': '暴風雨', 'Green Warp': '大傾斜', 'Overgrowth': '樹海' };
-const WHO = {
+export const WHO = {
   hana: { first: 'Hana', last: 'Kazemori', tag: 'Light feet, loud heart', kanji: '風', jp: '風森', mode: 0, bg: ['#ff4f8b', '#ff7fb2', '#ffe14f'], pose: 'shoulder', mood: 'calm' },
   daichi: { first: 'Daichi', last: 'Homura', tag: 'Big swing, good manners', kanji: '焔', jp: '焔大地', mode: 1, bg: ['#ff8a1e', '#ffc83d', '#e23b35'], pose: 'fist', mood: 'focus' },
   spirit: { first: 'Shibahime', last: 'The Course itself', tag: 'You are standing on her', kanji: '魂', jp: '芝姫', mode: 3, bg: ['#12331f', '#1f7a4a', '#7be08a'] },
@@ -54,13 +54,15 @@ function auraMesh() {
 }
 const glyph = (k) => canvasTex(512, 512, (g) => { g.font = `900 400px ${FACE}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 46; g.strokeStyle = '#000'; g.strokeText(k, 256, 270); g.fillStyle = '#fff'; g.fillText(k, 256, 270); });
 const picture = (svg) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(canvasTex(1024, 1075, (g, w, h) => g.drawImage(i, 0, 0, w, h))); i.onerror = no; i.src = 'data:image/svg+xml,' + encodeURIComponent(svg.replace('<svg ', '<svg width="1024" height="1075" ')); });
-const logo = (cls = '') => { let i = 0; const row = (w) => `<span>${[...w].map((c) => `<i style="--i:${i++}">${c}</i>`).join('')}</span>`; return `<div class="op-logo ${cls}" role="img" aria-label="Fairway Spirits"><div class="bang">${row('FAIRWAY')}${row('SPIRITS')}</div>${cls ? '<p class="bang"><em>Play as the golfer</em> <em>or play as the course</em></p>' : ''}</div>`; };
+export const logo = (cls = '') => { let i = 0; const row = (w) => `<span>${[...w].map((c) => `<i style="--i:${i++}">${c}</i>`).join('')}</span>`; return `<div class="op-logo ${cls}" role="img" aria-label="Fairway Spirits"><div class="bang">${row('FAIRWAY')}${row('SPIRITS')}</div>${cls ? '<p class="bang"><em>Play as the golfer</em> <em>or play as the course</em></p>' : ''}</div>`; };
 const face = (who, mood, form, cls = '') => `<div class="op-face ${cls} pt ${who} ${who === 'spirit' ? form : ''}">${portrait(who, mood, form)}</div>`;
 
+// The stage. It plays any show: { shots, beat, bars, score }. The game's own is OPENING, at the end of this file; trailers/ has more.
 export class Opening {
-  constructor(game, done) {
+  constructor(game, done, show = OPENING) {
+    this.show = show; this.end_ = show.bars * 4 * show.beat;
     this.G = game; this.done = done; this.t = 0; this.on = false; this.sets = {}; this.live = []; this.cues = []; this.c = { p: V(), l: V(0, 0, -1), f: 45, r: 0 }; this.punch = 0; this.calm = game.soft();
-    this.root = el('<div id="op"><i class="op-light"></i><div class="op-stage"></div><i class="op-bar"></i><i class="op-bar b"></i><button class="btn op-skip" data-op="skip">Skip</button></div>'); this.stage = this.root.querySelector('.op-stage'); this.root.querySelector('[data-op=skip]').addEventListener('click', () => this.end());
+    this.root = el('<div id="op"><i class="op-light"></i><div class="op-stage"></div><i class="op-bar"></i><i class="op-bar b"></i><button class="btn op-skip" data-op="skip">Skip</button></div>'); this.stage = this.root.querySelector('.op-stage'); this.root.style.setProperty('--bt', show.beat + 's'); this.root.querySelector('[data-op=skip]').addEventListener('click', () => this.end());
     this.key = (e) => { if (['Escape', 'Enter', ' '].includes(e.key) && !e.repeat && this.on && this.t > 0.4) { e.preventDefault(); this.end(); } }; addEventListener('keydown', this.key);
   }
 
@@ -87,7 +89,7 @@ export class Opening {
 
   async play() {
     this.G.ui.root.append(this.root); await this.load(); if (this.dead) return; if (this.broken) return this.end();
-    if (this.g) { const g = this.g; this.g = null; g.classList.add('off'); setTimeout(() => g.remove(), 500); } audio.weather(0, 0); this.song = audio.opening(); this.on = true; this.t = 0; this.n = 0; this.shots = SHOTS.map(([bar, beat, set, f]) => ({ t: at(bar, beat), set, f })); this.root.classList.add('on'); this.advance(0);
+    if (this.g) { const g = this.g; this.g = null; g.classList.add('off'); setTimeout(() => g.remove(), 500); } audio.weather(0, 0); this.song = audio.opening(this.show.score); this.on = true; this.t = 0; this.n = 0; this.shots = this.show.shots.map(([bar, beat, set, f]) => ({ t: (bar * 4 + beat) * this.show.beat, set, f })); this.root.classList.add('on'); this.advance(0);
   }
   end() {
     if (this.dead) return; this.dead = true; this.on = false; removeEventListener('keydown', this.key); audio.endOpening(0.4); this.root.remove(); if (this.g) this.g.remove(); if (this.sets.sakura && this.bd) this.scrap(); this.done();
@@ -155,12 +157,12 @@ export class Opening {
   // ---- clock ----
   // The song leads. Without sound (blocked, or a test stepping frames) the picture keeps its own time.
   update(raw) {
-    if (!this.on) return; const was = this.t, s = this.song; let t = was + raw; if (s && audio.ctx.state === 'running' && !this.G.manual) { const a = s.time; t = Math.abs(a - was) > 0.12 ? a : t + (a - t) * 0.12; } this.t = Math.max(was, t); const dt = this.t - was; if (this.t >= END) return this.end(); this.advance(dt);
+    if (!this.on) return; const was = this.t, s = this.song; let t = was + raw; if (s && audio.ctx.state === 'running' && !this.G.manual) { const a = s.time; t = Math.abs(a - was) > 0.12 ? a : t + (a - t) * 0.12; } this.t = Math.max(was, t); const dt = this.t - was; if (this.t >= this.end_) return this.end(); this.advance(dt);
   }
   advance(dt) {
     const S = this.shots, t = this.t; let hit = null; while (this.n < S.length && S[this.n].t <= t + 1e-6) hit = S[this.n++];
     this.live = this.live.filter(([e, n]) => { if (e > t) return true; n.remove(); return false; });
-    if (hit) { this.cues = []; this.strikeSet(); this.use(hit.set || this.id); this.T0 = hit.t; this.T1 = this.n < S.length ? S[this.n].t : END; this.move = hit.f.call(this, this.G) || (() => {}); }
+    if (hit) { this.cues = []; this.strikeSet(); this.use(hit.set || this.id); this.T0 = hit.t; this.T1 = this.n < S.length ? S[this.n].t : this.end_; this.move = hit.f.call(this, this.G) || (() => {}); }
     const due = this.cues.filter((c) => c[0] <= t); this.cues = this.cues.filter((c) => c[0] > t); for (const c of due) c[1](); this.shoot(t - this.T0, dt);
   }
   shoot(k, dt) {
@@ -174,7 +176,7 @@ export class Opening {
     f.visible = on > 0.12 && !this.bd.visible; f.material.uniforms.uP.value = on; f.material.uniforms.uT.value = this.t; f.position.set(p.x + (dx / L) * 0.7, p.y - 0.15, p.z + (dz / L) * 0.7); f.scale.set(3.3 * z, 3.1 * z, 1); f.rotation.set(0, Math.atan2(-dx, -dz), 0);
   }
   draw() {
-    const G = this.G, cam = G.cam, c = this.c, s = G.trauma ** 2, w = this.t * 30, pulse = this.on && !this.calm ? 0.035 * this.beat * Math.exp(-((this.t / BEAT) % 1) * 5) * (this.t > at(4) ? 1 : 0) : 0; 
+    const G = this.G, cam = G.cam, c = this.c, s = G.trauma ** 2, w = this.t * 30, pulse = this.on && !this.calm ? 0.035 * this.beat * Math.exp(-((this.t / this.show.beat) % 1) * 5) * (this.t > this.show.beat * 16 ? 1 : 0) : 0; 
     cam.position.copy(c.p); if (!this.bd.visible) cam.position.y = Math.max(cam.position.y, this.H(c.p.x, c.p.z) + 0.12); const f = Math.tan((c.f * Math.PI) / 360) * (1 - pulse) * (this.tall ? 1.42 : 1); cam.fov = (Math.atan(f) * 360) / Math.PI; cam.up.set(0, 1, 0); cam.lookAt(c.l); cam.rotateZ(c.r + 0.06 * s * Math.sin(w * 1.1)); cam.rotateX(0.02 * s * Math.sin(w * 2.3)); cam.rotateY(0.02 * s * Math.sin(w * 1.7)); cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); U.uPx.value = (2 * f) / G.H2;
     const b = this.ball; if (b) { const d = cam.position.distanceTo(b), r = b.r || Math.max(0.06, d * U.uPx.value * 6); G.ballMesh.scale.setScalar(r); G.ballMesh.position.set(b.x, b.y + r * 0.95, b.z); } this.bd.material.uniforms.uT.value = this.t; this.bd.material.uniforms.uAsp.value = G.W2 / G.H2; G.HS.beacon.material.uniforms.uA.value = 0; G.HS.pole.scale.setScalar(1); G.HS.pole.visible = !this.nopole;
     G.HS.update(this.t + 100, cam); G.r.render(G.scene, cam); G.speedLines();
@@ -182,7 +184,7 @@ export class Opening {
   render() { if (this.on) this.draw(); }
 }
 
-const giant = (o, x, z, size, form, tint, mix) => { const g = o.giant, u = g.material.uniforms; g.visible = true; g.position.set(x, o.H(x, z) - size * 0.2, z); g.scale.setScalar(size); g.rotation.set(0, 0, 0); u.uTex.value = o.pics[form]; u.uTint.value.set(tint); u.uMix.value = mix; u.uA.value = 0; return (a, dy = 0) => { u.uA.value = a; g.position.y = o.H(x, z) - size * 0.2 + dy; g.lookAt(o.c.p.x, g.position.y, o.c.p.z); }; };
+export const giant = (o, x, z, size, form, tint, mix) => { const g = o.giant, u = g.material.uniforms; g.visible = true; g.position.set(x, o.H(x, z) - size * 0.2, z); g.scale.setScalar(size); g.rotation.set(0, 0, 0); u.uTex.value = o.pics[form]; u.uTint.value.set(tint); u.uMix.value = mix; u.uA.value = 0; return (a, dy = 0) => { u.uA.value = a; g.position.y = o.H(x, z) - size * 0.2 + dy; g.lookAt(o.c.p.x, g.position.y, o.c.p.z); }; };
 
 const SHOTS = [
   // ---- 0-3: dawn ----
@@ -303,7 +305,8 @@ const SHOTS = [
     const y = this.H(0, 0), s = i % 2 ? 1 : -1; this.card(who, { right: s < 0 }); const g = this.stand(who, 0, 0, s * 0.25, { react: ['callout', 'shoulder'][i], mood: 'happy' }), k = g.size; return (u, t) => this.look([s * 0.5, y + 1.2, 2.5 - t * 0.5], [s * (this.tall ? 0 : 0.35), y + 1.36 * k, 0], 38, -s * 0.12);
   }]),
   [22, 0, 'sakura', function (G) { // two golfers, one mountain-sized opponent
-    const y = this.H(0, 0), T = this.tall, w = T ? 0.78 : 1.45; this.stand('hana', -w, 0, Math.PI - 0.2, { react: 'stand' }); this.stand('daichi', w, 0.1, Math.PI + 0.2, { react: 'stand' }); const show = giant(this, 0, -400, 330, 'sakura', '#3a2f7a', 0.14); this.wind = { x: 9, z: 9 }; this.dry = true; this.rain = 0.62; audio.play('gale'); this.cue(BAR * 0.98, () => { this.flash(); this.shake(1); this.put(logo('fin'), END); this.lightning(-120, -330, 260); audio.play('spirit'); audio.play('cheer', 0.5); G.P.petals(0, y + 1, -3, 90); });
+    const y = this.H(0, 0), T = this.tall, w = T ? 0.78 : 1.45; this.stand('hana', -w, 0, Math.PI - 0.2, { react: 'stand' }); this.stand('daichi', w, 0.1, Math.PI + 0.2, { react: 'stand' }); const show = giant(this, 0, -400, 330, 'sakura', '#3a2f7a', 0.14); this.wind = { x: 9, z: 9 }; this.dry = true; this.rain = 0.62; audio.play('gale'); this.cue(BAR * 0.98, () => { this.flash(); this.shake(1); this.put(logo('fin'), BAR * 3); this.lightning(-120, -330, 260); audio.play('spirit'); audio.play('cheer', 0.5); G.P.petals(0, y + 1, -3, 90); });
     return (u, t) => { const e = easeOut(clamp(t / BAR)), s = clamp((t - BAR) / (BAR * 2)); this.look([lerp(1.6, 0, e), y + lerp(1.7, 0.6, e), lerp(2.4, T ? 5.4 : 4.3, e) + s * 0.5], [0, y + lerp(1.4, T ? 1.7 : 1.9, e) + s * 0.08, -4], lerp(50, 46, e), lerp(0.12, 0, e)); show(smooth(0.05, 0.75, t / BAR) * 0.94, lerp(-95, 0, easeOut(clamp(t / (BAR * 1.1)))) + s * 6); };
   }],
 ];
+export const OPENING = { shots: SHOTS, beat: BEAT, bars: 25 };

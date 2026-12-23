@@ -1,9 +1,9 @@
 // The opening theme: 24 bars at 160 BPM, played live by a tiny synthesised rock band. No files.
 // The picture is cut to this grid, so BEAT and BAR are shared with opening.js.
 export const BPM = 160, BEAT = 60 / BPM, BAR = BEAT * 4;
-const N = (m) => 440 * Math.pow(2, (m - 69) / 12);
+export const N = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
-class Band {
+export class Band {
   constructor(audio) {
     const c = (this.c = audio.ctx), out = (this.out = c.createGain()); this.nb = audio.nb; this.rev = audio.rev; out.gain.value = audio.music ? 0.6 : 0; out.connect(audio.master);
     // two amps, hard left and right: drive, then a dull speaker cabinet
@@ -64,7 +64,7 @@ const TUNE = {
 const Am = [57, 64, 69, 72], F = [53, 60, 65, 69], G = [55, 62, 67, 71], Em = [52, 59, 64, 67], Dm = [50, 57, 62, 65], C = [48, 60, 64, 67], A = [57, 61, 64, 69, 73, 76];
 const CHORDS = { 4: [[4, 45, Am]], 5: [[2, 41, F], [2, 43, G]], 6: [[4, 45, Am]], 7: [[4, 43, G]], 8: [[4, 41, F]], 9: [[4, 43, G]], 10: [[4, 38, Dm]], 11: [[4, 40, Em]], 14: [[4, 41, F]], 15: [[4, 43, G]], 16: [[4, 40, Em]], 17: [[4, 45, Am]], 20: [[2, 41, F], [2, 43, G]], 21: [[2, 45, Am], [2, 48, C]], 22: [[2, 41, F], [2, 43, G]] };
 
-function score(b) {
+function theme(b) {
   const E = [], on = (bar, beat, f) => E.push([bar * BAR + beat * BEAT, f]);
   // 0-3: a koto at dawn, taiko closing in
   [[0, 0, 69], [0, 1, 76], [0, 1.5, 77], [0, 2.5, 72], [0, 3, 71], [0, 3.5, 69], [1, 0, 65], [1, 1, 72], [1, 1.5, 76], [1, 2, 77], [1, 3, 76], [1, 3.5, 72], [2, 0, 74], [2, 0.5, 77], [2, 1, 81], [2, 2, 83], [2, 2.5, 81], [2, 3, 77]].forEach(([r, q, m], i) => on(r, q, (t) => { b.koto(t, m, 0.8); if (i % 6 === 0) b.koto(t, m - 12, 0.7); }));
@@ -99,7 +99,7 @@ function score(b) {
 }
 
 export class Song {
-  constructor(audio) { this.b = new Band(audio); this.c = audio.ctx; this.E = score(this.b); this.i = 0; this.t0 = this.c.currentTime + 0.12; }
+  constructor(audio, score = theme) { this.b = new Band(audio); this.c = audio.ctx; this.E = score(this.b); this.i = 0; this.t0 = this.c.currentTime + 0.12; }
   get time() { return this.c.currentTime - this.t0; }
   // Look-ahead scheduler. Notes that are already late (a hitch) are dropped, never bunched up.
   tick() { const n = this.time; while (this.i < this.E.length && this.E[this.i][0] < n + 0.35) { const [t, f] = this.E[this.i++]; if (t > n - 0.06) f(this.t0 + Math.max(t, n)); } }

@@ -148,9 +148,9 @@ export class Game {
     this.HS = new HoleScene(W); this.scene.add(this.HS.group); this.P.theme(h.id); this.P.p = []; this.form = FORM[h.id]; this.ball = teeBall(W); this.trail.set([]); this.arc.set([]); this.flow.set([]); this.tr = []; this.ui.mapBase(W); this.r.compile(this.scene, this.cam);
   }
   // The anime opening. First visit: behind a tap-to-start gate. After that: from the title screen.
-  toOpening(gate) {
+  toOpening(gate, show) {
     if (this.op) return; this.cancel(); this.playing = false; this.paused = false; this.mode = null; this.state = 'opening'; this.rig = null; this.ui.show(false); this.ui.closeScreen(); this.ui.hud.inert = true;
-    const op = (this.op = new Opening(this, () => { store.set('fs-op', 1); this.op = null; this.ui.hud.inert = false; this.toTitle(); })); if (gate) op.gate(); else op.play();
+    const op = (this.op = new Opening(this, () => { store.set('fs-op', 1); this.op = null; this.ui.hud.inert = false; this.toTitle(); }, show)); if (gate) op.gate(); else op.play();
   }
   toTitle() {
     this.cancel(); this.playing = false; this.paused = false; this.mode = null; this.state = 'title'; audio.theme = 'title'; this.ui.show(false); if (!this.HS || this.hi !== 0 || this.W.bunkers.length || this.W.patches.length) this.loadHole(0);

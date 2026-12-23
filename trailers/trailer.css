@@ -1,0 +1,13 @@
+.film .op-skip{display:none}
+.tr-hud{position:absolute;left:4%;top:5%;color:#fff;font-size:min(9vh,64px);line-height:1;rotate:-3deg;transform-origin:0 0}
+.tr-hud small{display:block;width:max-content;font:900 .36em/1.2 Rounded;background:var(--ink);padding:.35em .8em;border-radius:.5em}
+.tr-hud p{margin:.12em 0 0;font-family:Bangers;-webkit-text-stroke:.14em var(--ink);paint-order:stroke fill}.tr-hud b{display:inline-block;font-weight:400;font-size:1.5em;color:var(--sun);animation:opslam .22s cubic-bezier(.15,1.3,.35,1) both}
+.tr-word{left:50%;top:50%;translate:-50% -50%;rotate:-6deg;white-space:nowrap;line-height:1;font-size:min(calc(170vw/var(--n)),52vh);color:var(--c);-webkit-text-stroke:.12em var(--ink);paint-order:stroke fill;filter:drop-shadow(0 .05em 0 var(--ink));animation:opslam .2s cubic-bezier(.15,1.3,.35,1) both}
+/* Vertical video: keep words clear of the buttons and caption that TikTok, Reels and Shorts draw over the bottom, right and top edges. */
+.short .op-cap{bottom:27%;font-size:8.2vw;line-height:1.1;padding:0 9vw}
+.short .op-name{bottom:25%}.short .op-name.r{right:14vw}.short .op-name.mv{bottom:23%}.short .op-name.mv~.op-cap{bottom:36%}
+.short .tr-hud{top:10%;left:5%;font-size:11.5vw}.short .op-brush,.short .op-brush.l{top:24%;left:3vw;right:auto}
+.short .op-cut{top:22%}.short .op-logo.fin{top:63%}.short .tr-word{top:29%}.short .tr-word.low{top:64%}
+.short .villain .op-name.spirit{bottom:auto;top:10%;left:9vw;font-size:21vw}.short .villain .op-logo.fin{top:26%;font-size:24vw}
+.tr-hud.end{left:50%;top:auto;bottom:7%;translate:-50% 0;transform-origin:50% 50%;text-align:center}.tr-hud.end small{margin:auto}.tr-hud p{white-space:nowrap}.short .tr-hud.end{left:50%;top:auto;bottom:10%;font-size:15vw}.short .end .op-big.mid{width:172vw}.short .villain .op-name.spirit i{display:none}
+.short .opening .op-big.mid~.op-cap{bottom:18%}
