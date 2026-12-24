@@ -1,14 +1,14 @@
 // Course integrity, ball physics, aiming, AI and scoring rules, no browser needed.
 // node tests/physics.test.mjs [hole ids... | rules]   With no arguments the holes are shared out over a few processes.
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process'; import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import { readFileSync } from 'node:fs';
 import { HOLES as ALL, COURSE_PAR } from '../src/holes.js';
 import { TREE } from '../src/terrain.js';
 import { THEMES } from '../src/gfx.js';
 import { treeGeo } from '../src/models.js';
 import { portrait } from '../src/portraits.js';
 import { LINES } from '../src/lines.js';
-import { tuning, pickPower, golferRank, courseRank } from '../src/course.js';
+import { LENGTHS, makeRound, loadBests, tuning, pickPower, golferRank, courseRank, evenish } from '../src/course.js';
 import { World, POWERS } from '../src/world.js';
 import { simulate, CLUBS, launch, step, makeBall } from '../src/physics.js';
 import { rng } from '../src/util.js';
@@ -18,7 +18,7 @@ import { clearWorld, rangeOf, powerFor, landing, solveSpot, touch, gaugeSpeed, s
 import { holeCall } from '../src/holeout.js';
 const args = process.argv.slice(2);
 if (!args.length) {
-  const jobs = [['rules'], ...[0, 1, 2, 3].map((k) => ALL.filter((_, i) => i % 4 === k).map((h) => h.id))], res = await Promise.all(jobs.map((j) => new Promise((ok) => execFile(process.execPath, [fileURLToPath(import.meta.url), ...j], (e, out, err) => ok({ e, out, err })))));
+  const jobs = [['rules'], ...[0, 1, 2, 3, 4, 5].map((k) => ALL.filter((_, i) => i % 6 === k).map((h) => h.id))], res = await Promise.all(jobs.map((j) => new Promise((ok) => execFile(process.execPath, [fileURLToPath(import.meta.url), ...j], { maxBuffer: 1e7 }, (e, out, err) => ok({ e, out, err })))));
   let sum = 0; for (const r of res) { process.stdout.write(r.out.replace(/^(\d+) passed\n$/m, (_, k) => { sum += +k; return ''; })); process.stderr.write(r.err); }
   const bad = res.filter((r) => r.e).length; console.log(bad ? `FAILED: ${bad} of ${jobs.length} physics groups` : `${sum} physics tests passed`); process.exit(bad ? 1 : 0);
 }
@@ -75,21 +75,34 @@ for (const h of HOLES) t(`${h.id}: can be finished, without hazards on the green
   const s = [1, 2, 3].map((q) => playHole(h, 'none', q * 11).strokes); assert.ok(Math.min(...s) <= h.par && Math.max(...s) < h.par + 4, `${h.id}: ${s}`);
 });
 if (args.includes('rules')) {
-t('nine holes, par 36, every one distinct and fully dressed', () => {
-  assert.equal(ALL.length, 9); assert.equal(COURSE_PAR, 36); assert.deepEqual(ALL.map((h) => h.par), [4, 3, 5, 4, 4, 3, 4, 4, 5]);
-  for (const k of ['id', 'name', 'jp', 'seed', 'intro']) assert.equal(new Set(ALL.map((h) => h[k])).size, 9, k); assert.equal(new Set(ALL.map((h) => h.spirit.form)).size, 9);
-  for (const k of ['skyTop', 'fog', 'water']) assert.equal(new Set(ALL.map((h) => String(THEMES[h.id][k]))).size, 9, `${k} differs`);
+t('eighteen holes, par 72, every one distinct and fully dressed', () => {
+  assert.equal(ALL.length, 18); assert.equal(COURSE_PAR, 72); assert.deepEqual(ALL.map((h) => h.par), [4, 3, 5, 4, 4, 3, 4, 4, 5, 4, 5, 3, 4, 4, 3, 4, 4, 5]);
+  for (const k of ['id', 'name', 'jp', 'seed', 'intro']) assert.equal(new Set(ALL.map((h) => h[k])).size, 18, k); assert.equal(new Set(ALL.map((h) => h.spirit.form)).size, 18); assert.equal(new Set(ALL.map((h) => h.spirit.title)).size, 18);
+  assert.equal(new Set(ALL.map((h) => portrait('spirit', 'calm', h.spirit.form))).size, 18, 'eighteen looks for the Course'); { const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8'), js = readFileSync(new URL('../src/audio.js', import.meta.url), 'utf8'); for (const h of ALL.slice(1)) { assert.ok(css.includes(`.pt.${h.spirit.form}{`), `${h.id} portrait backdrop`); assert.match(js, new RegExp(`\\b${h.id}: \\[\\d+, \\[`), `${h.id} music`); } }
+  for (const k of ['skyTop', 'fog', 'water']) assert.equal(new Set(ALL.map((h) => String(THEMES[h.id][k]))).size, 18, `${k} differs`);
   for (const h of ALL) {
     const th = THEMES[h.id]; assert.ok(h.name.length <= 17, 'fits the HUD plate'); assert.ok(LINES.spirit.greet[h.spirit.form] && LINES.daichi.greet[h.spirit.form], `${h.id} greetings`); assert.ok(portrait('spirit', 'power', h.spirit.form).includes('svg'));
     for (const k of [...h.trees, h.grow]) { assert.ok(TREE[k], k); for (const v of treeGeo(k, true).attributes.position.array) assert.ok(Number.isFinite(v), k); } for (const k of th.outer || []) assert.ok(TREE[k], k); assert.ok(th.amb.length === 4 && th.map && th.tee && th.fl.length); for (const p of h.favours) assert.ok(POWERS[p], p);
     const L = Math.hypot(...h.pin), [lo, hi] = { 3: [130, 200], 4: [300, 400], 5: [430, 520] }[h.par]; assert.ok(L > lo && L < hi, `${h.id} is ${L} m for a par ${h.par}`);
   }
 });
-t('the round gets harder hole by hole, and each hole has its own habits', () => {
-  const a = ALL.map((_, i) => tuning(i)); for (let i = 1; i < 9; i++) for (const k of ['energy', 'regen', 'rate', 'power', 'skill']) assert.ok(a[i][k] > a[i - 1][k], k); assert.ok(a[0].power < 1 && a[8].power > 1 && Math.abs(a[4].skill - 1) < 0.05);
+t('the course gets harder hole by hole from 1 to 18, and each hole has its own habits', () => {
+  const a = ALL.map((_, i) => tuning(i)); for (let i = 1; i < 18; i++) { for (const k of ['energy', 'regen', 'rate', 'power', 'skill']) assert.ok(a[i][k] > a[i - 1][k], k); assert.ok(a[i].ready < a[i - 1].ready); } assert.ok(a[17].power < 1.25 && a[17].skill < 1.25 && a[17].ready > 0.75, 'hard, never absurd'); assert.ok(a[0].power < 1 && a[8].power > 1 && Math.abs(a[4].skill - 1) < 0.05);
   const r = rng(3), n = { gale: 0, bunker: 0, growth: 0 }; for (let i = 0; i < 3000; i++) n[pickPower(['gale', 'bunker', 'growth'], ['bunker'], r)]++; assert.ok(n.bunker > n.gale * 2 && n.gale > 200); assert.equal(pickPower([], ['gale']), null); assert.equal(pickPower(['gale'], ['warp'], r), 'gale');
 });
-t('nine-hole ranks', () => { assert.deepEqual([-9, -6, -5, -2, 0, 3, 4, 11, 12].map(golferRank).join(''), 'SSAABBCCD'); assert.deepEqual([[9, 0], [7, 1], [5, 2], [4, 3], [3, 3], [2, 5]].map(([w, l]) => courseRank(w, l)).join(''), 'SSABCD'); });
+t('rounds of 3, 6, 9 and 18 holes', () => {
+  assert.deepEqual(LENGTHS, [3, 6, 9, 18]); const R = [[3], [6], [9], [9, true], [18]].map((a) => makeRound(...a)); assert.deepEqual(R.map((r) => [r.id, r.from, r.holes.length, r.par]), [['3', 0, 3, 12], ['6', 0, 6, 23], ['9f', 0, 9, 36], ['9b', 9, 9, 36], ['18', 0, 18, 72]]);
+  assert.equal(R[3].holes[0], ALL[9]); assert.equal(R[3].holes[8], ALL[17]); for (const r of R) assert.equal(r.holes.length, r.len); assert.equal(new Set(R.map((r) => r.label)).size, 5);
+  assert.equal(makeRound(18, true).from, 0, 'only a nine has a back'); for (const bad of [0, 7, null, undefined, '9', NaN, {}]) assert.equal(makeRound(bad).id, '9f', 'a bad saved length falls back');
+});
+t('ranks scale with the round', () => {
+  assert.deepEqual([-9, -6, -5, -2, 0, 3, 4, 11, 12].map((d) => golferRank(d)).join(''), 'SSAABBCCD'); assert.deepEqual([[9, 0], [7, 1], [5, 2], [4, 3], [3, 3], [2, 5]].map(([w, l]) => courseRank(w, l)).join(''), 'SSABCD');
+  assert.deepEqual([-12, -11, -4, 0, 6, 7, 22, 23].map((d) => golferRank(d, 18)).join(''), 'SAABBCCD'); assert.deepEqual([-2, -1, 0, 1, 2, 4, 5].map((d) => golferRank(d, 3)).join(''), 'SABBCCD'); assert.deepEqual([[18, 0], [13, 1], [8, 2], [7, 6], [5, 5], [1, 3]].map(([w, l]) => courseRank(w, l, 18)).join(''), 'SSABCD'); assert.deepEqual([[3, 0], [2, 0], [2, 1], [1, 1], [0, 1]].map(([w, l]) => courseRank(w, l, 3)).join(''), 'SABCD');
+  for (const n of LENGTHS) { let o = 0; for (let d = -30; d < 40; d++) { const k = 'SABCD'.indexOf(golferRank(d, n)); assert.ok(k >= o); o = k; } assert.equal(golferRank(evenish(n), n), 'B'); assert.equal(courseRank(n, 0, n), 'S', 'a sweep is always an S'); }
+});
+t('best scores are kept per round, and old ones carry over', () => {
+  const get = (o) => (k, d) => o[k] ?? d; assert.deepEqual(loadBests(get({})), {}); assert.deepEqual(loadBests(get({ 'fs-best9': { golfer: -2, course: 5 }, 'fs-best': { golfer: 1 } })), { '9f': { golfer: -2, course: 5 }, 3: { golfer: 1 } }); assert.deepEqual(loadBests(get({ 'fs-bests': { 18: { golfer: 4 } }, 'fs-best9': { golfer: -2 } })), { 18: { golfer: 4 } });
+});
 t('gauge slows with club and distance, and the strike pass is fair', () => {
   const v = (c, p, m) => gaugeSpeed(touch(c, p, m)); assert.equal(v('driver', 1, 218), 0.95); assert.ok(v('iron', 1, 152) > v('wedge', 1, 88)); assert.ok(v('wedge', 1, 88) > v('wedge', 0.5, 44)); assert.ok(v('wedge', 0.5, 44) >= v('wedge', 0.2, 18)); assert.ok(v('wedge', 0.3, 26) < 0.45 && v('putter', 0.5, 6) < 0.45); assert.ok(v('iron', 0.35, 50) < v('iron', 1, 152) * 0.75);
   for (const [c, l, m] of [['wedge', 0.1, 9], ['wedge', 0.5, 44], ['putter', 0.4, 5], ['driver', 1, 218]]) { const s = strikePass(l, v(c, l, m)); assert.ok(s.hold + l / s.v > 0.7, `${c} ${l}`); }

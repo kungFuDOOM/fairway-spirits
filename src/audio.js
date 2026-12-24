@@ -13,8 +13,19 @@ const SCORE = {
   dune: [108, [57, 58, 61, 62, 64, 69, 70, 73, 76], [45, 46, 45, 43], 'triangle'],
   ember: [128, [52, 55, 57, 58, 60, 64, 67, 69, 70], [40, 40, 43, 41], 'square'],
   crown: [132, [60, 62, 64, 67, 69, 72, 74, 76, 79, 84], [48, 43, 45, 41], 'triangle'],
+  koi: [94, [62, 64, 66, 69, 71, 74, 76, 78, 81], [50, 47, 43, 45], 'triangle'],
+  raijin: [138, [50, 53, 55, 57, 60, 62, 65, 67, 69], [38, 38, 41, 36], 'square'],
+  coral: [70, [65, 67, 69, 71, 72, 76, 77, 79, 84], [41, 45, 43, 48], 'triangle'],
+  clock: [120, [60, 62, 63, 67, 68, 72, 74, 75, 79], [48, 44, 41, 43], 'triangle'],
+  castle: [102, [52, 54, 55, 59, 60, 64, 66, 67, 71], [40, 36, 45, 47], 'triangle'],
+  glow: [76, [61, 64, 66, 68, 71, 73, 76, 78, 80], [49, 45, 42, 44], 'triangle'],
+  bone: [84, [50, 51, 54, 55, 57, 62, 63, 66, 67], [38, 39, 38, 36], 'triangle'],
+  eclipse: [66, [59, 61, 62, 66, 67, 71, 73, 74, 78], [47, 43, 40, 42], 'triangle'],
+  root: [126, [60, 64, 67, 69, 71, 72, 76, 79, 81, 84], [48, 53, 45, 43], 'triangle'],
 };
-const PULSE = { neon: 1, ember: 1 }; // driving saw bass
+const SEED = { maple: 11, marsh: 14, frost: 17, dune: 19, ember: 23, crown: 29, koi: 31, raijin: 37, coral: 41, clock: 43, castle: 47, glow: 53, bone: 59, eclipse: 61, root: 67 };
+const MAJOR = ['sakura', 'frost', 'crown', 'koi', 'coral', 'root'], DRUMS = { raijin: 1, castle: 1 }; // DRUMS: a taiko line under the tune
+const PULSE = { neon: 1, ember: 1, raijin: 1 }; // driving saw bass
 class Audio {
   constructor() { this.muted = false; this.music = true; try { this.muted = localStorage.getItem('fs-mute') === '1'; this.music = localStorage.getItem('fs-music') !== '0'; } catch { /* storage blocked */ } this.theme = 'title'; this.step = 0; }
   unlock() {
@@ -90,14 +101,16 @@ class Audio {
   tick() {
     const c = this.ctx; if (!c || !this.music || this.muted || c.state !== 'running') { if (c) this.next = Math.max(this.next || 0, c.currentTime + 0.05); return; }
     const TH = SCORE[this.theme];
-    const [bpm, sc, bass, ty] = TH, seed = ({ maple: 11, marsh: 14, frost: 17, dune: 19, ember: 23, crown: 29 })[this.theme] || this.theme.length, st = 60 / bpm / 2;
+    const [bpm, sc, bass, ty] = TH, seed = SEED[this.theme] || this.theme.length, st = 60 / bpm / 2;
     while (this.next < c.currentTime + 0.25) {
       const at = Math.max(0, this.next - c.currentTime), s = this.step++, bar = Math.floor(s / 8) % 4, q = s % 8, B = this.mus, h = (n) => { const x = Math.sin(n * 127.1 + seed * 31) * 43758.5; return x - Math.floor(x); };
       const phrase = (Math.floor(s / 32) % 4) * 32 + (s % 16);
       if (h(phrase) < (q % 2 ? 0.34 : 0.66)) { const m = sc[Math.floor(h(phrase + 77) * sc.length)]; this.tone(N(m), 0.7, { type: ty, v: ty === 'square' ? 0.09 : 0.26, at, bus: B, rev: 1 }); if (ty === 'triangle') this.tone(N(m + 12), 0.25, { v: 0.08, at, bus: B }); }
       if (q === 0 || q === 5 || (PULSE[this.theme] && q % 2 === 0)) this.tone(N(bass[bar]), 0.42, { type: PULSE[this.theme] ? 'sawtooth' : 'triangle', v: PULSE[this.theme] ? 0.14 : 0.32, at, bus: B });
       if (this.theme !== 'title') { if (q === 0 || (q === 4 && PULSE[this.theme])) this.tone(120, 0.14, { to: 45, v: 0.42, at, bus: B }); if (q === 4) this.noise(0.09, { f: 1900, v: 0.18, at, bus: B }); if (q % 2) this.noise(0.03, { f: 7000, v: 0.07, at, bus: B, type: 'highpass' }); }
-      if (q === 0) for (const k of [0, 7, 12, 15 + (['sakura', 'frost', 'crown'].includes(this.theme) ? 1 : 0)]) this.tone(N(bass[bar] + 12 + k), st * 8, { v: 0.05, a: 0.3, at, bus: B, rev: 1 });
+      if (DRUMS[this.theme] && (q === 0 || q === 3 || q === 6 || (bar === 3 && q > 3))) { this.tone(q ? 104 : 82, 0.3, { to: q ? 58 : 40, v: q ? 0.34 : 0.5, at, bus: B, rev: 1 }); this.noise(0.05, { f: 480, v: 0.2, at, bus: B }); }
+      if (this.theme === 'clock') this.tone(q % 2 ? 1480 : 1960, 0.03, { type: 'square', v: 0.035, at, bus: B }); // tick, tock
+      if (q === 0) for (const k of [0, 7, 12, 15 + (MAJOR.includes(this.theme) ? 1 : 0)]) this.tone(N(bass[bar] + 12 + k), st * 8, { v: 0.05, a: 0.3, at, bus: B, rev: 1 });
       this.next += st;
     }
   }

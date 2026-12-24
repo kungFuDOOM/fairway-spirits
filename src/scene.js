@@ -1,9 +1,10 @@
 // Builds the visible hole: terrain, water, trees, props, decals.
 import * as THREE from 'three';
 import { THEMES, U, GLSL, applyTheme, toon, ink, inked, merge, col, canvasTex, Ribbon } from './gfx.js';
-import { makeSky } from './sky.js';
+import { makeSky, SKYFN } from './sky.js';
 import { CELL } from './terrain.js';
 import { treeGeo, rockGeo, cyl, torii, lantern, bridge, lighthouse, shrine, pagoda, ropeBridge, lotus, floatLantern, toad, bellTower, snowman, sandArch, sandFox, column, oniGate, vent, skyIsle, starGate, cloudPuff } from './models.js';
+import { BACK9 } from './props2.js';
 import { rng, smooth, lerp, hyp, fbm, TAU, clamp, backOut } from './util.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -15,15 +16,15 @@ function terrainMat(T, th, shadowTex) {
   const tex = new THREE.DataTexture(d, T.nx, T.nz, THREE.RGBAFormat, THREE.HalfFloatType); tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
   const c = (k) => ({ value: col(k) }), v4 = (n) => ({ value: Array.from({ length: n }, () => new THREE.Vector4(0, 0, 0, 0)) });
   return new THREE.ShaderMaterial({
-    defines: { ...(th.neon ? { NEON: 1 } : {}), ...(th.lava ? { LAVA: 1 } : {}) },
+    defines: { ...(th.neon ? { NEON: 1 } : {}), ...(th.lava ? { LAVA: 1 } : {}), ...(th.bank ? { BANK: 1 } : {}), ...(th.caustic ? { CAUSTIC: 1 } : {}) },
     uniforms: {
       ...U, uSdf: { value: tex }, uShad: { value: shadowTex }, uOrg: { value: new THREE.Vector4(T.x0, T.z0, (T.nx - 1) * CELL, (T.nz - 1) * CELL) }, uRes: { value: new THREE.Vector2(T.nx, T.nz) },
-      cR1: c(th.rough[0]), cR2: c(th.rough[1]), cF1: c(th.fair[0]), cF2: c(th.fair[1]), cG1: c(th.green[0]), cG2: c(th.green[1]), cFr: c(th.fringe), cS1: c(th.sand[0]), cS2: c(th.sand[1]), cK1: c(th.rock[0]), cK2: c(th.rock[1]), cSh: c(th.shore), cL: c(th.line), cA: c(th.accent),
+      cR1: c(th.rough[0]), cR2: c(th.rough[1]), cF1: c(th.fair[0]), cF2: c(th.fair[1]), cG1: c(th.green[0]), cG2: c(th.green[1]), cFr: c(th.fringe), cS1: c(th.sand[0]), cS2: c(th.sand[1]), cK1: c(th.rock[0]), cK2: c(th.rock[1]), cSh: c(th.shore), cL: c(th.line), cA: c(th.accent), cBk: c(th.bank || '#000'),
       uBk: v4(8), uPt: v4(6), uDc: v4(4), uDcC: { value: Array.from({ length: 4 }, () => new THREE.Vector4(1, 1, 1, 0)) }, uOb: { value: T.hole.ob }, uLevel: { value: T.level }, uGrid: { value: 0 }, uNb: { value: 0 }, uNp: { value: 0 }, uBurst: { value: new THREE.Vector4(0, 0, -9, 0) }, uBurstC: { value: col('#fff') }, uPin: { value: new THREE.Vector2(T.pin.x, T.pin.z) },
     },
     vertexShader: `${GLSL} varying vec3 vW,vN; void main(){ vW=position; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
     fragmentShader: /* glsl */ `${GLSL}
-      uniform sampler2D uSdf,uShad;uniform vec4 uOrg;uniform vec2 uRes,uPin;uniform vec3 cR1,cR2,cF1,cF2,cG1,cG2,cFr,cS1,cS2,cK1,cK2,cSh,cL,cA;uniform vec4 uBk[8],uPt[6],uDc[4],uDcC[4];uniform float uOb,uLevel,uGrid,uNb,uNp;uniform vec4 uBurst;uniform vec3 uBurstC;varying vec3 vW,vN;
+      uniform sampler2D uSdf,uShad;uniform vec4 uOrg;uniform vec2 uRes,uPin;uniform vec3 cR1,cR2,cF1,cF2,cG1,cG2,cFr,cS1,cS2,cK1,cK2,cSh,cL,cA,cBk;uniform vec4 uBk[8],uPt[6],uDc[4],uDcC[4];uniform float uOb,uLevel,uGrid,uNb,uNp;uniform vec4 uBurst;uniform vec3 uBurstC;varying vec3 vW,vN;
       float edge(float s,float w){ float f=fwidth(s)*.75+.0001; return 1.-smoothstep(w-f,w+f,abs(s)); }
       float fill(float s){ float f=fwidth(s)*.75+.0001; return 1.-smoothstep(-f,f,s); }
       float cut(float s,float m){ float f=fwidth(s)*.75+.001; return smoothstep(m-f,m+f,s); }
@@ -71,6 +72,12 @@ function terrainMat(T, th, shadowTex) {
       #ifdef LAVA
         { float wd=s.a; c+=vec3(.95,.3,.06)*exp(-max(wd,0.)*.55)*.5*step(wd,14.); } // the banks glow
       #endif
+      #ifdef BANK
+        { float wd=max(s.a,0.); c+=cBk*(exp(-wd*.5)*.34+(1.-smoothstep(.0,.5,abs(wd-1.1)))*.1)*step(wd,14.); } // light coming up out of the water
+      #endif
+      #ifdef CAUSTIC
+        if(dist<170.){ float d1=vn(p*.34+vec2(uTime*.16,uTime*.1)),d2=vn(p*.41-vec2(uTime*.12,-uTime*.07)+9.); float w=clamp(dist*.0006,.012,.09); float net=1.-smoothstep(.02,.05+w,abs(d1-d2)); c=mix(c,min(c*1.24+vec3(.07,.12,.12),vec3(1.)),net*lit*(1.-sh*.8)*(1.-smoothstep(70.,170.,dist))*.75); } // sunlight, folded by the surface far above
+      #endif
       #ifdef NEON
         c=mix(c,vec3(1.,.42,.88),edge(fw,.1)*.9); c+=vec3(.9,.2,.75)*exp(-abs(fw)*1.5)*.32*step(fw,30.); c=mix(c,vec3(.55,1.,.95),edge(g,.1)); c+=vec3(.2,.9,.9)*exp(-abs(g)*1.1)*.3;
         vec2 gr=abs(fract(p/12.)-.5); float gl=1.-smoothstep(0.,fwidth(p.x/12.)*1.4+.004,min(gr.x,gr.y)); c+=vec3(.1,.55,.75)*gl*.32*step(1.,min(fw,g))*(1.-rk);
@@ -94,13 +101,13 @@ function terrainMat(T, th, shadowTex) {
   });
 }
 
-function waterMat(T, th, sdf, sea, shadowTex) {
+function waterMat(T, th, sdf, sea, shadowTex, sky) {
   const c = (k) => ({ value: col(k) });
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: !!sea, defines: { ...(th.clouds ? { CLOUDS: 1 } : {}), ...(th.lava ? { LAVA: 1 } : {}), ...(th.ice ? { ICE: 1 } : {}) },
-    uniforms: { ...U, uSdf: { value: sdf }, uShad: { value: shadowTex }, uOrg: { value: new THREE.Vector4(T.x0, T.z0, (T.nx - 1) * CELL, (T.nz - 1) * CELL) }, uRes: { value: new THREE.Vector2(T.nx, T.nz) }, a: c(th.water[0]), b: c(th.water[1]), f: c(th.water[2]), uSea: { value: sea ? 1 : 0 }, uRp: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -9, 0)) } },
+    transparent: true, depthWrite: !!sea, defines: { ...(th.clouds ? { CLOUDS: 1 } : {}), ...(th.lava ? { LAVA: 1 } : {}), ...(th.ice ? { ICE: 1 } : {}), ...(th.mirror ? { MIRROR: 1 } : {}) },
+    uniforms: { ...U, ...(th.mirror ? { uSky: sky.uSky, kA: sky.kA, kB: sky.kB, kC: sky.kC } : {}), uSdf: { value: sdf }, uShad: { value: shadowTex }, uOrg: { value: new THREE.Vector4(T.x0, T.z0, (T.nx - 1) * CELL, (T.nz - 1) * CELL) }, uRes: { value: new THREE.Vector2(T.nx, T.nz) }, a: c(th.water[0]), b: c(th.water[1]), f: c(th.water[2]), uSea: { value: sea ? 1 : 0 }, uRp: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -9, 0)) } },
     vertexShader: `${GLSL} uniform float uSea; varying vec3 vW; varying float vH; void main(){ vec4 w=modelMatrix*vec4(position,1.); vH=0.; if(uSea>.5){ vH=sin(w.x*.09+uTime*1.1)*.35+sin(w.z*.13-uTime*1.4+w.x*.05)*.3; w.y+=vH*(1.+uRain); } vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: `${GLSL} uniform sampler2D uSdf,uShad;uniform vec4 uOrg;uniform vec2 uRes;uniform vec3 a,b,f;uniform float uSea;uniform vec4 uRp[4];varying vec3 vW;varying float vH;
+    fragmentShader: `${GLSL} ${th.mirror ? SKYFN : ''} uniform sampler2D uSdf,uShad;uniform vec4 uOrg;uniform vec2 uRes;uniform vec3 a,b,f;uniform float uSea;uniform vec4 uRp[4];varying vec3 vW;varying float vH;
       vec2 cell(vec2 p){ vec2 i=floor(p),q=fract(p); float m=9.,m2=9.; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 o=vec2(x,y); float h=h21(i+o); vec2 r=o+.5+.42*sin(uTime*.7+6.28*vec2(h,h21(i+o+9.)))-q; float d=dot(r,r); if(d<m){m2=m;m=d;}else if(d<m2)m2=d; } return vec2(sqrt(m),sqrt(m2)); }
       void main(){ vec2 p=vW.xz; vec2 q=(p-uOrg.xy)/uOrg.zw; float w=-40.; vec2 cq=clamp(q,0.,1.); w=texture2D(uSdf,(cq*(uRes-1.)+.5)/uRes).a; float outk=length((q-cq)*uOrg.zw); w-=outk;
       vec3 ray=vW-cameraPosition; float dist=length(ray); float px=dist*uPx; float sc=uSea>.5?.16:.42; vec3 c;
@@ -116,6 +123,9 @@ function waterMat(T, th, sdf, sea, shadowTex) {
       #endif
       float k=vn(p*.06+uTime*.05)+vn(p*.021-uTime*.02)*.6,ke=clamp(px*.05,.01,.1); c=mix(a*.93,a,smoothstep(.55-ke,.55+ke,k)); c=mix(c,b,.45*smoothstep(.84-ke,.84+ke,k)); c=mix(c,b*1.12,(1.-smoothstep(.2,.24,d.x))*.35*(1.-smoothstep(60.,180.,dist))); c=mix(c,f,ln*(.6-.3*uNeon)*(1.-smoothstep(70.,240.,dist)));
       c=mix(c,b*1.15,smoothstep(.3,.5,vH)*.5);
+      #ifdef MIRROR
+        { vec3 rd=normalize(vec3(ray.x,max(-ray.y,.0)+.004,ray.z)); float wv=1.-smoothstep(20.,260.,dist)*.75; rd.x+=(vn(p*vec2(.5,.16)+uTime*.22)-.5)*.035*wv; rd.y+=(vn(p*vec2(.22,.7)-uTime*.3)-.5)*.05*wv; rd.y=max(rd.y,.002); vec3 mk=skyc(normalize(rd)); c=mix(mk*vec3(.86,.88,.96)+vec3(.006,.008,.02),c,.1+.2*ln); } // the other sky
+      #endif
       float s=-w+(vn(p*.8+uTime*.3)-.5)*1.1,se=clamp(px*.7,.04,.5); vec3 sl=min(b*1.12+.04,vec3(1.)); c=mix(c,sl,(1.-smoothstep(7.-se*3.,7.+se*3.,s))*.3); c=mix(c,sl,(1.-smoothstep(4.4-se*2.,4.4+se*2.,s))*.38); // shallows, in two flat steps
       #ifndef CLOUDS
         float ts=texture2D(uShad,(p-uOrg.xy)/uOrg.zw).r; c=mix(c,c*mix(vec3(1.),uShade,.75),smoothstep(.42,.58,ts+(vn(p*1.3+uTime*.5)-.5)*.3)*(1.-uSea)); // shade from bridges and trees, wobbling
@@ -145,7 +155,7 @@ export class HoleScene {
   constructor(W) {
     this.W = W; const T = (this.T = W.T), H = W.hole, th = (this.th = THEMES[H.id]); applyTheme(th);
     this.group = new THREE.Group(); this.r = rng(H.seed * 13); this.anim = [];
-    this.group.add(makeSky(H.id, th));
+    this.sky = makeSky(H.id, th); this.group.add(this.sky);
     this.buildTerrain(); this.buildWater(); this.buildOuter(); this.buildTrees(); this.buildTufts(); this.buildProps(); this.buildPin(); this.shadowTex.needsUpdate = true;
   }
   add(o) { this.group.add(o); return o; }
@@ -180,7 +190,7 @@ export class HoleScene {
   buildWater() {
     const T = this.T, sea = !!this.W.hole.land, w = sea ? 1500 : (T.nx - 1) * CELL, h = sea ? 1500 : (T.nz - 1) * CELL;
     const g = new THREE.PlaneGeometry(w, h, sea ? 110 : 1, sea ? 110 : 1); g.rotateX(-Math.PI / 2);
-    this.wmat = waterMat(T, this.th, this.tu.uSdf.value, sea, this.shadowTex); const m = this.add(new THREE.Mesh(g, this.wmat)); m.position.set(T.x0 + ((T.nx - 1) * CELL) / 2, T.level, T.z0 + ((T.nz - 1) * CELL) / 2); m.renderOrder = 1; this.rp = 0;
+    this.wmat = waterMat(T, this.th, this.tu.uSdf.value, sea, this.shadowTex, this.sky.material.uniforms); const m = this.add(new THREE.Mesh(g, this.wmat)); m.position.set(T.x0 + ((T.nx - 1) * CELL) / 2, T.level, T.z0 + ((T.nz - 1) * CELL) / 2); m.renderOrder = 1; this.rp = 0;
   }
   ripple(x, z) { this.wmat.uniforms.uRp.value[this.rp++ % 4].set(x, z, U.uTime.value, 0); }
   buildOuter() { // rolling hills beyond the playfield so the edge never shows
@@ -210,8 +220,8 @@ export class HoleScene {
     list.forEach(([x, z], i) => { setInst(m, i, x, T.height(x, z) - 0.03, z, r() * 6, r.range(0.8, 1.7)); if (r() < 0.07) r.pick(fl); else c.copy(c1).lerp(c2, r() * 0.7); m.setColorAt(i, c); }); m.frustumCulled = false; this.tufts = this.add(m); this.buildFlowers(list, fl);
   }
   buildFlowers(list, fl) { // five-petal blooms in loose drifts, a few steps off the fairway
-    const r = rng(this.W.hole.seed * 29 + 3), T = this.T, P = [{ g: new THREE.CircleGeometry(0.05, 6).rotateX(-Math.PI / 2), p: [0, 0.4, 0], c: '#ffe27a' }], em = this.th.neon || this.th.lava ? 0.7 : 0; for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU; P.push({ g: new THREE.CircleGeometry(0.1, 6).rotateX(-Math.PI / 2 + 0.35), p: [Math.sin(a) * 0.115, 0.385, Math.cos(a) * 0.115], r: [0, a, 0], s: [0.85, 1, 1.15], c: '#ffffff', e: em }); }
-    const L = [], n = this.W.hole.id === 'dune' || this.th.lava || this.th.ice ? 110 : 320; for (let i = 0; i < 400 && L.length < n; i++) { const [x, z] = r.pick(list); if (T.bilinear(T.fair, x, z) > 26) continue; const k = 3 + Math.floor(r() * 6), c = r.pick(fl); for (let j = 0; j < k; j++) { const X = x + (r() - 0.5) * 3.4, Z = z + (r() - 0.5) * 3.4; if (T.bilinear(T.fair, X, Z) > 0.8 && T.bilinear(T.green, X, Z) > 2.4 && T.bilinear(T.sand, X, Z) > 0.8 && T.bilinear(T.water, X, Z) > 1.8) L.push([X, Z, c]); } }
+    const id = this.W.hole.id, r = rng(this.W.hole.seed * 29 + 3), T = this.T, P = [{ g: new THREE.CircleGeometry(0.05, 6).rotateX(-Math.PI / 2), p: [0, 0.4, 0], c: '#ffe27a' }], em = this.th.neon || this.th.lava || id === 'glow' ? 0.7 : 0; for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU; P.push({ g: new THREE.CircleGeometry(0.1, 6).rotateX(-Math.PI / 2 + 0.35), p: [Math.sin(a) * 0.115, 0.385, Math.cos(a) * 0.115], r: [0, a, 0], s: [0.85, 1, 1.15], c: '#ffffff', e: em }); }
+    const L = [], n = ['dune', 'bone'].includes(id) || this.th.lava || this.th.ice ? 110 : 320; for (let i = 0; i < 400 && L.length < n; i++) { const [x, z] = r.pick(list); if (T.bilinear(T.fair, x, z) > 26) continue; const k = 3 + Math.floor(r() * 6), c = r.pick(fl); for (let j = 0; j < k; j++) { const X = x + (r() - 0.5) * 3.4, Z = z + (r() - 0.5) * 3.4; if (T.bilinear(T.fair, X, Z) > 0.8 && T.bilinear(T.green, X, Z) > 2.4 && T.bilinear(T.sand, X, Z) > 0.8 && T.bilinear(T.water, X, Z) > 1.8) L.push([X, Z, c]); } }
     if (!L.length) return; const m = new THREE.InstancedMesh(merge(P), toon({ vc: 1, side: THREE.DoubleSide, rim: 0, tuft: 1 }), L.length), c = new THREE.Color(); L.forEach(([x, z, k], i) => { setInst(m, i, x, T.height(x, z) - 0.02, z, r() * 6, r.range(1, 1.7)); m.setColorAt(i, c.set(k)); }); m.frustumCulled = false; this.add(m);
   }
   // Paint a prop's silhouette into the baked shadow map, thrown along the sun onto level ground at its feet.
@@ -244,7 +254,7 @@ export class HoleScene {
       const tg_ = torii(true); for (const d of [66, 128, 190, 305, 352, 398]) { const p = T.fairCurve.reduce((b, q) => (Math.abs(q[1] - d) < Math.abs(b[1] - d) ? q : b)); this.prop(tg_, p[0], -d, 0, d < 100 ? 1.5 : 2.6); }
       this.prop(shrine(true), 9, -496, 0, 1.5); const L = lantern(true), Q = []; for (let i = 0; i < 26; i++) { const p = T.fairCurve[Math.floor((i / 26) * T.fairCurve.length)], s = i % 2 ? 1 : -1, x = p[0] + s * (p[2] + 4.5); if (T.bilinear(T.water, x, -p[1]) > 2 && T.bilinear(T.sand, x, -p[1]) > 2) Q.push([x, -p[1], 1.3]); } for (const s of [-1, 1]) Q.push([s * 7, -3], [8 + s * 18, -468, 1.4]); this.props(L, Q);
       rocks(30, (x, z) => { const w = T.bilinear(T.water, x, z); return w > -0.4 && w < 1.5; }); this.holo();
-    } else this[id](rocks);
+    } else if (BACK9[id]) BACK9[id](this, rocks); else this[id](rocks);
   }
   // ---- landmarks for holes 4 to 9 ----
   road(d) { return this.T.fairCurve.reduce((b, p) => (Math.abs(p[1] - d) < Math.abs(b[1] - d) ? p : b)); } // centre of the fairway, d metres out

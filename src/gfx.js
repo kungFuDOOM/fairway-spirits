@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 THREE.ColorManagement.enabled = false;
 
-// One look per hole. Besides colours: `amb` is the drifting stuff in the air [colour, colour, count, fall speed], `drift` its shape (0 petal, 1 maple leaf, 2 firefly, 3 glint, 4 flake, 5 ember), `leaf` what a struck tree sheds,
+// One look per hole. Besides colours: `amb` is the drifting stuff in the air [colour, colour, count, fall speed], `drift` its shape (0 petal, 1 maple leaf, 2 firefly, 3 glint, 4 flake, 5 ember, 6 bubble), `leaf` what a struck tree sheds,
 // `outer` the trees on the far hills, `fl` wild flowers, `map` tree dots on the minimap, `tee` the tee markers.
+// Switches for the shaders: `neon`, `lava`, `ice`, `clouds` (soft, no ripples), `caustic` (light nets on the ground), `mirror` (water shows the sky), `bank` (glow along the waterline).
 export const THEMES = {
   sakura: {
     sun: [0.55, 0.7, 0.42], shade: '#8c86c9', rim: '#fff3d6', fog: '#f6d3e2', fogNear: 170, fogFar: 760, skyTop: '#2674de', skyMid: '#86cdfd', skyLow: '#ffd9e6',
@@ -58,6 +59,60 @@ export const THEMES = {
     rough: ['#5cbcae', '#4caaa2'], fair: ['#b6ee9c', '#a2e08c'], green: ['#e4ffb4', '#d0f6a0'], fringe: '#88d69c', sand: ['#fff7de', '#f4e0b0'], rock: ['#bfaadb', '#9886c0'], shore: '#bfaadb',
     water: ['#e3bdee', '#fdebfa', '#ffffff'], line: '#3f3a78', accent: '#ffb82e', ink: '#2a1d55',
     amb: ['#fff3c0', '#ffd1ee', 220, -0.5], drift: 3, leaf: ['#fff3c0', '#ffd1ee', '#ffffff'], fl: ['#ffffff', '#ffe27a', '#ffc4ee'], map: '#ffe79a', tee: '#ffc83d', clouds: 1,
+  },
+  koi: {
+    sun: [0.5, 0.68, 0.42], shade: '#6f9fb8', rim: '#f6ffe0', fog: '#c2ecdc', fogNear: 130, fogFar: 640, skyTop: '#0f86a6', skyMid: '#7fdcd0', skyLow: '#f8ffdc',
+    rough: ['#2f9c70', '#268862'], fair: ['#a9e56c', '#92d65e'], green: ['#d2f98f', '#bbec7b'], fringe: '#5cc274', sand: ['#fff4d2', '#ecd69c'], rock: ['#93a89e', '#6d8782'], shore: '#a3b89c',
+    water: ['#0f948a', '#45d4b8', '#f2fffa'], line: '#1b4a44', accent: '#ff6a3c', ink: '#14302f',
+    amb: ['#e8fff4', '#a8ecd0', 170, -0.5], drift: 4, leaf: ['#5fd08c', '#a8ecb0', '#2f9c70'], outer: ['jade', 'karst'], fl: ['#ffffff', '#ffb0c8', '#ffe27a'], map: '#1f7a5c', tee: '#ff6a3c',
+  },
+  raijin: {
+    sun: [0.6, 0.5, 0.4], shade: '#7565ac', rim: '#dfe6ff', fog: '#75629a', fogNear: 130, fogFar: 680, skyTop: '#150f38', skyMid: '#42327e', skyLow: '#f0ab58',
+    rough: ['#d2a244', '#bb8a36'], fair: ['#a4d056', '#8fbe4c'], green: ['#d8f47c', '#c2e368'], fringe: '#a3a548', sand: ['#efe4d4', '#c8b39e'], rock: ['#6d6190', '#4f4574'], shore: '#6d6190',
+    water: ['#28327a', '#5268c4', '#e4ecff'], line: '#4a2f2c', accent: '#ffe14f', ink: '#1a1030',
+    amb: ['#ffe6a0', '#e0b050', 200, -0.4], drift: 0, leaf: ['#ffd45e', '#e0a23a', '#9fd8ff'], outer: ['gilt', 'gilt'], fl: ['#ffffff', '#b8a4ff', '#ffe27a'], map: '#ffd45e', tee: '#7ad0ff',
+  },
+  coral: {
+    sun: [0.34, 0.86, 0.3], shade: '#4a78cc', rim: '#c4fff6', fog: '#0f5ea6', fogNear: 60, fogFar: 430, skyTop: '#4fd0ee', skyMid: '#1784c8', skyLow: '#0d559c',
+    rough: ['#62aab4', '#5099a8'], fair: ['#62e4a4', '#50d496'], green: ['#b0ffcc', '#96f2b8'], fringe: '#4fc4a4', sand: ['#fff2dc', '#ecd2b2'], rock: ['#7f6fba', '#5d4f9a'], shore: '#4a6ab0',
+    water: ['#071c52', '#0f4694', '#6feaff'], line: '#134a6c', accent: '#ff9ac6', ink: '#08204a',
+    amb: ['#eaffff', '#9fe8ff', 170, 0.75], drift: 6, leaf: ['#ff9ac6', '#ffc88a', '#7ff0d8'], outer: ['coral', 'kelp'], fl: ['#ff9ac6', '#ffe27a', '#c8a4ff'], map: '#ff8fb8', tee: '#ff8fb8', clouds: 1, caustic: 1, bank: '#1fb4e8',
+  },
+  clock: {
+    sun: [0.58, 0.6, 0.38], shade: '#8a6c98', rim: '#fff0c4', fog: '#e8c694', fogNear: 150, fogFar: 700, skyTop: '#1f6272', skyMid: '#8fbca6', skyLow: '#ffdc94',
+    rough: ['#5f9484', '#508274'], fair: ['#bcdc6c', '#a6ca5e'], green: ['#e0f692', '#cbe67d'], fringe: '#88b272', sand: ['#f6cca2', '#dba274'], rock: ['#b47a50', '#8a5a3e'], shore: '#96704c',
+    water: ['#1f726e', '#52c4b2', '#ecfff8'], line: '#3a2a24', accent: '#ffb03a', ink: '#2a1a18',
+    amb: ['#ffe2a0', '#ffc46a', 120, 0.22], drift: 3, leaf: ['#6fc4a8', '#e0a050', '#ffd890'], outer: ['patina', 'stack'], fl: ['#ffd890', '#ffffff', '#ff9a6c'], map: '#c87a3c', tee: '#ffb03a',
+  },
+  castle: {
+    sun: [0.52, 0.58, 0.36], shade: '#4f54a0', rim: '#ff9ca4', fog: '#2c2756', fogNear: 120, fogFar: 640, skyTop: '#050820', skyMid: '#1a2456', skyLow: '#9c2a48',
+    rough: ['#2d4f66', '#254258'], fair: ['#5fae90', '#509c80'], green: ['#a8e6b6', '#90d4a2'], fringe: '#46846f', sand: ['#dedaf0', '#aea9ce'], rock: ['#5f5f82', '#434364'], shore: '#40405e',
+    water: ['#0e1640', '#3c2e68', '#ff8a94'], line: '#0e1832', accent: '#ff4059', ink: '#070a1e',
+    amb: ['#ff5a6e', '#c42a48', 200, -0.9], drift: 0, leaf: ['#ff5a6e', '#c42a48', '#3a4a7c'], outer: ['blackpine', 'crimson'], fl: ['#ff4059', '#ffffff'], map: '#e0405a', tee: '#ff4059',
+  },
+  glow: {
+    sun: [0.46, 0.68, 0.4], shade: '#40609c', rim: '#a8ffe4', fog: '#10505a', fogNear: 70, fogFar: 430, skyTop: '#03161f', skyMid: '#0a3a48', skyLow: '#2f8c84',
+    rough: ['#225f55', '#1b514c'], fair: ['#58c480', '#4ab174'], green: ['#a0f8a2', '#88e88e'], fringe: '#3a9470', sand: ['#dccaf4', '#b4a0da'], rock: ['#50507e', '#3a3a62'], shore: '#2c4a5c',
+    water: ['#0b5478', '#18aebc', '#ccfff6'], line: '#0a2c30', accent: '#ff7ae0', ink: '#04161e',
+    amb: ['#c8fff0', '#ff9aec', 170, 0.2], drift: 2, leaf: ['#ff7ae0', '#7affe4', '#c8fff0'], outer: ['elder', 'glowcap'], fl: ['#7affe4', '#ff9aec', '#ffffff'], map: '#ff7ae0', tee: '#7affe4', bank: '#1fd8cc',
+  },
+  bone: {
+    sun: [0.5, 0.62, 0.36], shade: '#7d7a9c', rim: '#fffad0', fog: '#cfca8a', fogNear: 120, fogFar: 620, skyTop: '#33462c', skyMid: '#a4ae58', skyLow: '#f8efa4',
+    rough: ['#a39c8c', '#8f8878'], fair: ['#a6c258', '#92b04c'], green: ['#d6f070', '#c0de5e'], fringe: '#8d9c5a', sand: ['#fbf5e4', '#dcd2b8'], rock: ['#938a7e', '#6e675f'], shore: '#6e6a4c',
+    water: ['#3f9c1e', '#9fe42e', '#f6ffb8'], line: '#3a352c', accent: '#ff5a3c', ink: '#211d1a',
+    amb: ['#f4eed0', '#d8d0a8', 130, -0.3], drift: 4, leaf: ['#f4eed8', '#cfc4a4', '#a39c8c'], outer: ['bonewood', 'fang'], fl: ['#ff6a4a', '#f4eed8'], map: '#f4eed8', tee: '#ff5a3c', bank: '#6fd81e',
+  },
+  eclipse: {
+    sun: [0.5, 0.6, 0.38], shade: '#5c60a0', rim: '#ffe9b4', fog: '#2c2c4a', fogNear: 150, fogFar: 760, skyTop: '#030309', skyMid: '#10122c', skyLow: '#7a6472',
+    rough: ['#606e8e', '#505c7c'], fair: ['#abc9bc', '#96b6aa'], green: ['#e2f5e0', '#cce6d0'], fringe: '#7f98a4', sand: ['#f6f2ff', '#ccc8e0'], rock: ['#42425e', '#2b2b42'], shore: '#2b2b42',
+    water: ['#0a0b1c', '#2a2e54', '#ffe9b0'], line: '#141628', accent: '#ffd76b', ink: '#05050f',
+    amb: ['#ffe9b0', '#ffffff', 130, 0.12], drift: 3, leaf: ['#ffffff', '#ffe9b0', '#aab4d8'], fl: ['#ffffff', '#ffe9b0'], map: '#e8ecff', tee: '#ffd76b', mirror: 1,
+  },
+  root: {
+    sun: [0.52, 0.62, 0.4], shade: '#8a80cc', rim: '#fff8cc', fog: '#ffe9b8', fogNear: 180, fogFar: 860, skyTop: '#1c4cae', skyMid: '#86cbe8', skyLow: '#ffe07e',
+    rough: ['#3ea263', '#328f57'], fair: ['#adf26a', '#96e25d'], green: ['#e6ff9c', '#d0f586'], fringe: '#78d062', sand: ['#fffae2', '#f8dfa0'], rock: ['#b0906c', '#886c50'], shore: '#c4b07c',
+    water: ['#1fb0a6', '#86f4d4', '#fffde0'], line: '#24503a', accent: '#ffb82e', ink: '#2a2038',
+    amb: ['#fff3b0', '#ffd0dc', 260, -0.55], drift: 0, leaf: ['#fff3b0', '#ffd0dc', '#b8f07a'], outer: ['dawn', 'sunpine'], fl: ['#ffffff', '#ffe27a', '#ffb0cc'], map: '#ffe79a', tee: '#ffb82e', bank: '#ffd860',
   },
 };
 export const col = (c) => new THREE.Color(c);

@@ -1,7 +1,7 @@
 // Game director: renderer, cameras, turn flow for both modes.
 import * as THREE from 'three';
-import { HOLES, COURSE_PAR } from './holes.js';
-import { tuning, pickPower, golferRank, courseRank } from './course.js';
+import { HOLES } from './holes.js';
+import { makeRound, loadBests, tuning, pickPower, golferRank, courseRank, evenish } from './course.js';
 import { World, POWERS, POWER_IDS } from './world.js';
 import { DT, CLUBS, CLUB_IDS, SURF, makeBall, launch, step, simulate } from './physics.js';
 import { planShot, humanise, Spirit, castPower, harmDir, puttRange } from './ai.js';
@@ -38,7 +38,7 @@ export class Game {
     this.scene.add(this.trail.mesh, this.arc.mesh, this.flow.mesh);
     this.golfers = {}; for (const n of [...HEROES, 'ren']) { const g = (this.golfers[n] = new Golfer(n)); g.root.visible = false; this.scene.add(g.root); }
     this.waits = []; this.t = 0; this.scale = 1; this.stop = 0; this.trauma = 0; this.shT = 0; this.lineK = 0; this.lineInk = 0; this.hc = null; this.cupT = null; this.lineGoal = 0; this.acc = 0; this.speed = 1; this.keys = {};
-    this.cp = V(0, 5, 10); this.cl = V(); this.fov = 50; this.camK = 4; this.rig = null; this.diff = store.get('fs-diff', 1); this.best = store.get('fs-best9', {}); const who = store.get('fs-golfer', ''); this.hero = this.ui.hero = HEROES.includes(who) ? who : HEROES[0]; this.state = 'boot'; this.ball = makeBall(); this.spinV = { x: 0, y: 0 }; this.g = { phase: 0, p: 0, lock: null, zone: 0.05, target: 1, dist: '', max: '', ticks: [] };
+    this.cp = V(0, 5, 10); this.cl = V(); this.fov = 50; this.camK = 4; this.rig = null; this.diff = store.get('fs-diff', 1); this.best = loadBests(store.get); this.round = makeRound(store.get('fs-holes', 9), store.get('fs-back', false)); this.ri = 0; const who = store.get('fs-golfer', ''); this.hero = this.ui.hero = HEROES.includes(who) ? who : HEROES[0]; this.state = 'boot'; this.ball = makeBall(); this.spinV = { x: 0, y: 0 }; this.g = { phase: 0, p: 0, lock: null, zone: 0.05, target: 1, dist: '', max: '', ticks: [] };
     this.input(canvas); addEventListener('resize', () => this.resize()); if (window.visualViewport) visualViewport.addEventListener('resize', () => this.resize()); this.resize();
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing && !this.paused) this.pause(); if (audio.ctx) document.hidden ? audio.ctx.suspend() : audio.unlock(); });
   }
@@ -142,6 +142,7 @@ export class Game {
   camYaw() { return Math.atan2(this._look.x, -this._look.z); }
 
   // ---- flow: title / match ----
+  // `hi` is the hole's place on the course (0 to 17), `ri` its place in this round. Scores in `rec` follow `ri`.
   loadHole(i) {
     if (this.HS) this.HS.dispose(); this.hi = i; const h = HOLES[i], d = DIFF[this.diff], W = (this.W = new World({ ...h, wind: { angle: h.wind.angle + (Math.random() - 0.5) * 0.9, speed: h.wind.speed * d.wind } }));
     this.HS = new HoleScene(W); this.scene.add(this.HS.group); this.th = THEMES[h.id]; this.P.theme(this.th.amb, this.th.drift); this.P.p = []; this.form = h.spirit.form; this.ball = teeBall(W); this.trail.set([]); this.arc.set([]); this.flow.set([]); this.tr = []; this.ui.mapBase(W); this.r.compile(this.scene, this.cam);
@@ -150,8 +151,8 @@ export class Game {
     this.cancel(); this.playing = false; this.paused = false; this.mode = null; this.state = 'title'; audio.theme = 'title'; this.ui.show(false); if (!this.HS || this.hi !== 0 || this.W.bunkers.length || this.W.patches.length) this.loadHole(0);
     this.ball = teeBall(this.W); this.showHero(); this.titleT = 0; let snap = true; this.aim = 0;
     this.rig = (dt) => { this.titleT += dt; const a = Math.sin(this.titleT * 0.09) * 0.35 + 0.35, tall = this.W2 < this.H2; const R = tall ? 7.2 : 5.6, y = this.W.T.height(0, 0); const o = { p: V(Math.sin(a) * R + (tall ? 0 : -0.6), y + 1.5, Math.cos(a) * R), l: V(tall ? -0.6 : -2.9, y + (tall ? 0.1 : 0.15), -1.5), f: tall ? 50 : 40, k: snap ? 99 : 2 }; snap = false; return o; };
-    const st = { diff: this.diff, best: this.best, get muted() { return audio.muted; } }; this.ui.title(st);
-    this.ui.bind({ golfer: () => this.begin('golfer'), course: () => this.begin('course'), how: () => { this.ui.how('golfer', () => this.toTitle()); }, hero: (b) => this.pickHero(b.dataset.h), diff: (b) => { this.diff = +b.dataset.d; store.set('fs-diff', this.diff); audio.play('tap'); this.toTitleUI(st); }, snd: () => { audio.setMute(!audio.muted); this.ui.sound(audio.muted); this.toTitleUI(st); } });
+    const st = { diff: this.diff, get muted() { return audio.muted; } }; this.ui.title(st); this.ui.round(this.round, this.best[this.round.id]);
+    this.ui.bind({ golfer: () => this.begin('golfer'), course: () => this.begin('course'), how: () => { this.ui.how('golfer', () => this.toTitle()); }, hero: (b) => this.pickHero(b.dataset.h), len: (b) => this.pickRound(+b.dataset.n, this.round.back || store.get('fs-back', false)), nine: (b) => this.pickRound(9, b.dataset.n === '1'), diff: (b) => { this.diff = +b.dataset.d; store.set('fs-diff', this.diff); audio.play('tap'); this.toTitleUI(st); }, snd: () => { audio.setMute(!audio.muted); this.ui.sound(audio.muted); this.toTitleUI(st); } });
   }
   toTitleUI() { this.toTitle(); }
   showHero() { for (const n in this.golfers) this.golfers[n].root.visible = n === this.hero; const g = this.golfers[this.hero]; g.setClub('driver'); g.pose.swing = 0; g.react(null); g.setMood('happy'); this.placeGolfer(g, 0); return g; }
@@ -159,6 +160,8 @@ export class Game {
     if (!HEROES.includes(h) || this.state !== 'title') return; audio.unlock(); audio.play('tap'); this.ui.pick(h); if (h === this.hero) return; this.hero = h; store.set('fs-golfer', h);
     const g = this.showHero(); g.react('cheer'); this.wait(1.1).then(() => g.react(null));
   }
+  // The nine you last chose is remembered, even while another length is picked.
+  pickRound(len, back) { if (this.state !== 'title') return; audio.unlock(); audio.play('tap'); this.round = makeRound(len, back); store.set('fs-holes', this.round.len); if (len === 9) store.set('fs-back', this.round.back); this.ui.round(this.round, this.best[this.round.id]); }
   // Only golfers written as talkers use the player's speech bubble.
   talk(k, d = 2) { const l = LINES[this.hero][k]; if (this.mode === 'golfer' && CAST[this.hero].talks && l) this.ui.say('me', pick(l), d); }
   begin(mode) {
@@ -167,25 +170,25 @@ export class Game {
   }
   async run(mode, from, keep) {
     this.cancel(); const tk = this.token; this.mode = mode; this.playing = true; this.paused = false; this.state = 'play'; if (!keep) this.rec = []; this.stat = this.stat && keep ? this.stat : { best: 0, perfect: 0, counters: 0, casts: 0, timed: 0, penal: 0 }; this.me = this.golfers[mode === 'golfer' ? this.hero : 'ren']; for (const g in this.golfers) this.golfers[g].root.visible = this.golfers[g] === this.me; this.ui.mode(mode); this.ui.closeScreen();
-    for (let i = from; i < HOLES.length; i++) {
-      await this.playHole(i); if (tk !== this.token) return;
+    for (let i = from; i < this.round.len; i++) {
+      this.ri = i; await this.playHole(this.round.from + i); if (tk !== this.token) return;
       const next = await this.holeResult(i); if (tk !== this.token) return; if (next === 'again') i--;
     }
     this.finalResult();
   }
-  pause() { this.letGo(); this.paused = true; this.canResume = true; this.keys = {}; this.nud = 0; const show = () => { this.ui.pause({ card: this.ui.card(HOLES, this.rec, this.mode, this.hi), music: audio.music, hero: this.mode === 'golfer' && this.hero }); this.ui.bind({ resume: () => this.resume(), how: () => { this.canResume = false; this.ui.how(this.mode, () => { this.canResume = true; show(); }, 'Back'); }, music: () => { audio.setMusic(!audio.music); show(); }, hole: () => { this.rec.length = this.hi; this.run(this.mode, this.hi, true); }, restart: () => this.run(this.mode, 0), title: () => this.toTitle() }); }; show(); }
+  pause() { this.letGo(); this.paused = true; this.canResume = true; this.keys = {}; this.nud = 0; const show = () => { this.ui.pause({ card: this.ui.card(this.round, this.rec, this.mode, this.ri), music: audio.music, hero: this.mode === 'golfer' && this.hero }); this.ui.bind({ resume: () => this.resume(), how: () => { this.canResume = false; this.ui.how(this.mode, () => { this.canResume = true; show(); }, 'Back'); }, music: () => { audio.setMusic(!audio.music); show(); }, hole: () => { this.rec.length = this.ri; this.run(this.mode, this.ri, true); }, restart: () => this.run(this.mode, 0), title: () => this.toTitle() }); }; show(); }
   resume() { this.paused = false; this.ui.closeScreen(); }
 
   placeGolfer(g, aim) { const b = this.ball, T = this.W.T, z = g.ballZ(), x = b.x - Math.cos(aim) * z, zz = b.z - Math.sin(aim) * z; const q = { x: 0, z: 0 }; T.grad(x, zz, q); g.place(x, T.height(x, zz), zz, aim, V(-q.x, 1, -q.z).normalize()); }
 
   async playHole(i) {
-    this.ui.show(false); this.ui.flash('#1d1233'); await this.frame(); this.loadHole(i); const h = this.W.hole, W = this.W, D = DIFF[this.diff], tn = (this.tn = tuning(i, HOLES.length)); audio.theme = h.id; this.strokes = 0; this.over = null; this.hc = null; this.cupT = null; this.lineInk = 0; this.phase = 'intro'; this.aim = 0; this.spinV = { x: 0, y: 0 }; this.lastJ = null; this.view = 0;
-    this.sp = new Spirit(this.mode === 'golfer' ? { start: clamp(D.cEnergy + tn.energy, 0, 100), regen: D.cRegen * tn.regen } : { start: 60, regen: D.regen }); if (this.mode === 'golfer') { this.spirit = i === 0 ? 20 : clamp(this.spirit ?? 20, 0, 100); this.spOn = false; } else this.comp = 100;
+    this.ui.show(false); this.ui.flash('#1d1233'); await this.frame(); this.loadHole(i); const h = this.W.hole, W = this.W, D = DIFF[this.diff], tn = (this.tn = tuning(i)); audio.theme = h.id; this.strokes = 0; this.over = null; this.hc = null; this.cupT = null; this.lineInk = 0; this.phase = 'intro'; this.aim = 0; this.spinV = { x: 0, y: 0 }; this.lastJ = null; this.view = 0;
+    this.sp = new Spirit(this.mode === 'golfer' ? { start: clamp(D.cEnergy + tn.energy, 0, 100), regen: D.cRegen * tn.regen } : { start: 60, regen: D.regen }); if (this.mode === 'golfer') { this.spirit = this.ri === 0 ? 20 : clamp(this.spirit ?? 20, 0, 100); this.spOn = false; } else this.comp = 100;
     this.me.setClub(h.par === 3 ? 'iron' : 'driver'); this.me.pose.swing = 0; this.me.react(null); this.placeGolfer(this.me, 0); this.ui.hole(i, h); this.names(); this.moods('calm', 'smug'); this.refreshHud();
     // flyover from the pin back to the tee
     const C = W.T.fairCurve, pts = [[h.pin[0], h.pin[1] + 26], [h.pin[0], h.pin[1]], ...[...C].reverse().filter((_, k) => k % 14 === 0), [0, 40], [0, -7]].map(([x, d]) => V(x, 0, -d)); if (h.id === 'cliff') pts.splice(2, pts.length - 3, V(26, 0, -100), V(20, 0, -50)); const cv = new THREE.CatmullRomCurve3(pts, false, 'centripetal'); let ft = 0, first = true; const dur = 4.3;
     this.rig = (dt) => { ft = Math.min(1, ft + dt / dur); const e = easeInOut(ft), a = cv.getPointAt(e), hh = Math.max(W.T.height(a.x, a.z), W.T.level), up = lerp(15, 3, smooth(0.55, 1, e)) + (h.id === 'cliff' ? Math.sin(e * 3.14) * 16 : 0); const o = { p: V(a.x + 13 * (1 - e), hh + up, a.z + 7 * smooth(0.8, 1, e)), l: V(lerp(h.pin[0], 0, smooth(0.72, 1, e)), lerp(W.T.height(W.T.pin.x, W.T.pin.z) + 2, W.T.teeH + 1, smooth(0.72, 1, e)), lerp(-h.pin[1], -40, smooth(0.72, 1, e))), f: 52, k: first ? 99 : 5 }; first = false; return o; };
-    this.ui.holeIntro(i, h, HOLES.length); audio.play('whoosh'); await this.wait(0.3); this.skip = false; await this.until(() => ft >= 1); this.ui.show(true);
+    this.ui.holeIntro(i, h, this.round.from + this.round.len); audio.play('whoosh'); await this.wait(0.3); this.skip = false; await this.until(() => ft >= 1); this.ui.show(true);
     this.ui.say(this.mode === 'golfer' ? 'foe' : 'me', pick(LINES.spirit.greet[this.form]), 3); if (this.mode === 'golfer' && CAST[this.hero].talks) this.ui.say('me', pick(LINES[this.hero].greet[this.form]), 3);
     while (this.over == null) await (this.mode === 'golfer' ? this.golferTurn() : this.renTurn());
     this.ui.show(false);
@@ -369,16 +372,16 @@ export class Game {
 
   // ================= RESULTS =================
   async holeResult(i) {
-    const h = HOLES[i], c = this.mode === 'course', s = this.strokes + (this.over === 1 && this.ball.result !== 'cup' ? 1 : 0), d = s - h.par, broke = this.over === 2; const rec = (this.rec[i] = { strokes: s, broke, over: this.over === 1 && this.ball.result !== 'cup', win: c ? (broke || this.over === 1 ? 1 : d < 0 ? -1 : 0) : 0 }); let head, who, mood, quote;
+    const R = this.round, H = R.holes, h = H[i], c = this.mode === 'course', s = this.strokes + (this.over === 1 && this.ball.result !== 'cup' ? 1 : 0), d = s - h.par, broke = this.over === 2; const rec = (this.rec[i] = { strokes: s, broke, over: this.over === 1 && this.ball.result !== 'cup', win: c ? (broke || this.over === 1 ? 1 : d < 0 ? -1 : 0) : 0 }); let head, who, mood, quote;
     if (c) { head = rec.win > 0 ? 'Course wins!' : rec.win < 0 ? 'Ren wins' : 'Halved'; who = rec.win < 0 ? 'ren' : 'spirit'; mood = rec.win < 0 ? 'happy' : rec.win > 0 ? 'power' : 'calm'; quote = rec.win > 0 ? (broke ? 'Ren sat down in the grass and refused to get up.' : `"${pick(LINES.spirit.win)}"`) : rec.win < 0 ? 'Ren tips the visor. "Nice try, grass."' : 'Par. Nobody bends today.'; }
     else { head = name(s, h.par).replace(/^DOUBLE$/, 'DOUBLE BOGEY'); who = this.hero; mood = d < 0 ? 'happy' : d === 0 ? 'calm' : 'sad'; const Q = LINES[this.hero].hole; quote = d < 0 ? Q.under(pick(LINES.spirit.lose)) : d === 0 ? Q.par() : Q.over(pick(LINES.spirit.win)); if (this.over === 4) rec.strokes = h.par + 4; }
-    this.paused = true; this.canResume = false; const last = i === HOLES.length - 1, nx = HOLES[i + 1], thru = this.rec.reduce((a, r, k) => a + r.strokes - HOLES[k].par, 0), up = this.rec.reduce((a, r) => a + r.win, 0), stats = [c ? (up ? `${up > 0 ? 'Course' : 'Ren'} leads by ${Math.abs(up)}` : 'All square') : `${fmt(thru)} thru ${i + 1}`, nx ? `Next: ${nx.name}, par ${nx.par}` : `Course par ${COURSE_PAR}`]; return new Promise((ok) => { const go = (v) => { this.paused = false; this.ui.closeScreen(); audio.play('tap'); ok(v); }; this.ui.result({ who, mood, form: this.form, head, quote, stats, card: this.ui.card(HOLES, this.rec, this.mode, i), btns: [['again', 'Replay hole'], ['next', last ? 'Final results' : 'Next hole', 1]] }); this.ui.bind({ next: () => go('next'), again: () => { this.rec.length = i; go('again'); } }); });
+    this.paused = true; this.canResume = false; const last = i === R.len - 1, nx = H[i + 1], thru = this.rec.reduce((a, r, k) => a + r.strokes - H[k].par, 0), up = this.rec.reduce((a, r) => a + r.win, 0), stats = [c ? (up ? `${up > 0 ? 'Course' : 'Ren'} leads by ${Math.abs(up)}` : 'All square') : `${fmt(thru)} thru ${i + 1}`, nx ? `Next: ${nx.name}, par ${nx.par}` : `Round par ${R.par}`]; return new Promise((ok) => { const go = (v) => { this.paused = false; this.ui.closeScreen(); audio.play('tap'); ok(v); }; this.ui.result({ who, mood, form: this.form, head, quote, stats, card: this.ui.card(R, this.rec, this.mode, i), btns: [['again', 'Replay hole'], ['next', last ? 'Final results' : 'Next hole', 1]] }); this.ui.bind({ next: () => go('next'), again: () => { this.rec.length = i; go('again'); } }); });
   }
   finalResult() {
-    const c = this.mode === 'course', R = this.rec, S = this.stat; this.playing = false; this.state = 'final'; let head, who, mood, quote, rank; const stats = [];
-    if (c) { const w = R.filter((r) => r.win > 0).length, l = R.filter((r) => r.win < 0).length; rank = courseRank(w, l); head = w > l ? 'The Course prevails!' : w === l ? 'All square' : 'Ren conquers you'; who = w >= l ? 'spirit' : 'ren'; mood = w > l ? 'power' : w === l ? 'calm' : 'happy'; quote = w > l ? 'Every blade of grass is laughing.' : w === l ? 'The turf nods. Ren nods back.' : 'A pin flag, a grin, and a long walk home for the grass.'; if (this.best.course == null || w > this.best.course) { this.best.course = w; stats.push('New best!'); } stats.push(`Powers cast: ${S.casts}`, `Perfect timings: ${S.timed}`, `Breakdowns: ${R.filter((r) => r.broke).length}`); }
-    else { const d = R.reduce((a, r, i) => a + r.strokes - HOLES[i].par, 0); rank = golferRank(d); head = `Round: ${fmt(d)}`; who = this.hero; mood = d < 0 ? 'happy' : d <= 3 ? 'calm' : 'sad'; const Q = LINES[this.hero].round; quote = d < 0 ? Q.under : d <= 3 ? Q.even : Q.over; if (this.best.golfer == null || d < this.best.golfer) { this.best.golfer = d; stats.push('New best!'); } stats.push(`Longest drive: ${yards(S.best)}y`, `Perfect strikes: ${S.perfect}`, `Counters: ${S.counters}`, `Penalties: ${S.penal}`); }
-    store.set('fs-best9', this.best); audio.play(rank < 'C' || rank === 'S' ? 'win' : 'lose'); if (rank < 'C' || rank === 'S') audio.play('cheer'); this.me.react(who === 'spirit' ? 'sad' : 'cheer'); this.rig = this.rigFace(); this.ui.result({ who, mood, form: this.form, head, quote, stats: [`Rank ${rank}`, `${DIFF[this.diff].name}`, ...stats], card: this.ui.card(HOLES, R, this.mode, -1), btns: [['title', 'Title'], ['swap', c ? 'Play as Golfer' : 'Play as Course'], ['again', 'Play again', 1]] });
+    const c = this.mode === 'course', R = this.rec, S = this.stat, N = this.round, best = (this.best[N.id] ||= {}); this.playing = false; this.state = 'final'; let head, who, mood, quote, rank; const stats = [];
+    if (c) { const w = R.filter((r) => r.win > 0).length, l = R.filter((r) => r.win < 0).length; rank = courseRank(w, l, N.len); head = w > l ? 'The Course prevails!' : w === l ? 'All square' : 'Ren conquers you'; who = w >= l ? 'spirit' : 'ren'; mood = w > l ? 'power' : w === l ? 'calm' : 'happy'; quote = w > l ? 'Every blade of grass is laughing.' : w === l ? 'The turf nods. Ren nods back.' : 'A pin flag, a grin, and a long walk home for the grass.'; if (best.course == null || w > best.course) { best.course = w; stats.push('New best!'); } stats.push(`Powers cast: ${S.casts}`, `Perfect timings: ${S.timed}`, `Breakdowns: ${R.filter((r) => r.broke).length}`); }
+    else { const d = R.reduce((a, r, i) => a + r.strokes - N.holes[i].par, 0), even = evenish(N.len); rank = golferRank(d, N.len); head = `Round: ${fmt(d)}`; who = this.hero; mood = d < 0 ? 'happy' : d <= even ? 'calm' : 'sad'; const Q = LINES[this.hero].round; quote = d < 0 ? Q.under : d <= even ? Q.even : Q.over; if (best.golfer == null || d < best.golfer) { best.golfer = d; stats.push('New best!'); } stats.push(`Longest drive: ${yards(S.best)}y`, `Perfect strikes: ${S.perfect}`, `Counters: ${S.counters}`, `Penalties: ${S.penal}`); }
+    store.set('fs-bests', this.best); audio.play(rank < 'C' || rank === 'S' ? 'win' : 'lose'); if (rank < 'C' || rank === 'S') audio.play('cheer'); this.me.react(who === 'spirit' ? 'sad' : 'cheer'); this.rig = this.rigFace(); this.ui.result({ who, mood, form: this.form, head, quote, stats: [`Rank ${rank}`, N.label, `${DIFF[this.diff].name}`, ...stats], card: this.ui.card(N, R, this.mode, -1), btns: [['title', 'Title'], ['swap', c ? 'Play as Golfer' : 'Play as Course'], ['again', 'Play again', 1]] });
     this.ui.bind({ title: () => this.toTitle(), again: () => this.begin(this.mode), swap: () => this.begin(c ? 'golfer' : 'course') });
   }
 
