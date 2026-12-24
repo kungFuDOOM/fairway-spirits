@@ -6,9 +6,10 @@ import { show as duel } from './duel.js';
 import { show as pov } from './pov.js';
 import { show as fighter } from './fighter.js';
 import { show as reborn } from './reborn.js';
+import { show as anime } from './anime.js';
 import css from './trailer.css';
 document.head.append(Object.assign(document.createElement('style'), { textContent: css }));
-const shows = { opening: OPENING, villain, duel, pov, fighter, reborn };
+const shows = { opening: OPENING, villain, duel, pov, fighter, reborn, anime };
 window.__studio = {
   shows, length: (n) => shows[n].bars * 4 * shows[n].beat,
   // Load a show and stop on its first frame, on a hand-cranked clock.

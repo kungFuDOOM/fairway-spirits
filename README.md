@@ -82,6 +82,7 @@ npm run balance   # AI golfer vs idle / random / smart Course
 
 - `opening`: the in-game opening.
 - `villain`: Shibahime's trailer, "You are the golf course".
+- `anime`: a 42 second anime opening, hand-drawn in canvas (`ink.js` draws the course spirit, `paint.js` the skies, course and figures).
 - `reborn`: "Reincarnated as a Golf Course", a 45 second fake anime season trailer.
 - `pov`: "POV: you're the golf course", played with the real Course controls.
 - `fighter`: a fighting-game select screen where the fighter is the entire golf course.

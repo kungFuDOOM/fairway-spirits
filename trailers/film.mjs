@@ -1,4 +1,4 @@
-// Film a trailer: node trailers/film.mjs <opening|villain|duel|pov|fighter|reborn> [portrait|landscape] [--still 1.2,3.4]
+// Film a trailer: node trailers/film.mjs <opening|villain|duel|pov|fighter|reborn|anime> [portrait|landscape] [--still 1.2,3.4]
 // Renders every frame and the soundtrack offline, then joins them with ffmpeg into trailers/out/<show>-<view>.mp4.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawnSync } from 'node:child_process'; import { build } from 'esbuild'; import { serve, launch, ROOT } from '../tests/lib.mjs';
 const [name = 'villain', view = 'portrait'] = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--still'), si = process.argv.indexOf('--still'), stills = si > 0 && process.argv[si + 1].split(',').map(Number);
@@ -11,7 +11,7 @@ async function studio(init) {
 async function frames(times, file) {
   const [b, p] = await studio(); await p.evaluate(async ([n, pr]) => {
     await __studio.start(n, pr); const g = __game, seen = new Map(), css = () => { const t = g.op.t; for (const a of document.getAnimations()) { if (!seen.has(a)) { seen.set(a, t); a.pause(); } a.currentTime = (t - seen.get(a)) * 1000; } };
-    window.__to = (t) => { while (g.op && g.op.t < t - 1e-4) { g.update(Math.min(1 / 30, t - g.op.t)); if (g.op) css(); } g.render(); css(); }; css();
+    window.__to = (t) => { while (g.op && g.op.t < t - 1e-4) { g.update(Math.min(1 / 30, t - g.op.t)); if (g.op) css(); } if (!window.__paint) g.render(); else window.__paint(); css(); }; css();
   }, [name, size[2]]);
   for (const [i, t] of times) { await p.evaluate((x) => __to(x), t); await p.screenshot({ path: file(i), type: 'jpeg', quality: 94 }); } await b.close();
 }

@@ -72,3 +72,10 @@ body:not(.short) .pv-tag{top:4%}body:not(.short) .pv-ask{left:74%;top:42%}
 .op-big.mid.is-sil{width:min(94vw,80vh);bottom:14%}body:not(.short) .op-big.mid.is-sil{bottom:-4%}
 body:not(.short) .reborn .op-bar{height:7%}body:not(.short) .is-say{top:10%}body:not(.short) .is-say.low{top:74%}body:not(.short) .is-win{top:40%}body:not(.short) .is-win.mini{left:25%;top:50%}
 body:not(.short) .reborn .tr-word.two{top:25%;font-size:calc(var(--u)*17)}body:not(.short) .reborn .tr-word.is-mow{top:77%;font-size:calc(var(--u)*19)}
+/* The anime opening: painted canvas, fansub lines, title credits. */
+.an-cv{position:absolute;inset:0;width:100%!important;height:100%!important}.anime{--u:.56vw}.short .anime{--u:1vw}
+.an-sub{left:6%;right:6%;bottom:21%;margin:0;text-align:center;color:#fffdf0;font:900 italic calc(var(--u)*6.2)/1.22 Rounded;-webkit-text-stroke:.2em #2a1240;paint-order:stroke fill;text-wrap:balance;animation:opfade 9s both}@keyframes ansub{from{opacity:0}}.anime .an-sub{animation:ansub .25s both}body:not(.short) .an-sub{bottom:7%;font-size:calc(var(--u)*6)}
+.an-cr{left:6%;top:11%;display:grid;color:#fff;line-height:1;z-index:2;animation:ancr .3s cubic-bezier(.1,1,.3,1) both;-webkit-text-stroke:.16em #2a1240;paint-order:stroke fill}.an-cr.r{left:auto;right:7%;text-align:right;--x:1}@keyframes ancr{from{opacity:0;translate:-8% 0}}.an-cr small{font:900 calc(var(--u)*4.6)/1.2 PvKanji}.an-cr span{font:900 calc(var(--u)*5.6)/1.3 Rounded}.an-cr b{font-weight:400;font-size:calc(var(--u)*17);letter-spacing:.02em}body:not(.short) .an-cr{top:8%;left:5%}body:not(.short) .an-cr.r{left:auto;right:5%}
+.short .anime .op-logo.fin{top:67%;font-size:24vw}body:not(.short) .anime .op-logo.fin{top:50%;left:72%;font-size:20vh}.anime .op-logo p{white-space:nowrap;font-size:.36em}.anime .op-logo p.an-jp{font:900 .3em/1.2 PvKanji;color:#fff;-webkit-text-stroke:.22em #2a1240;paint-order:stroke fill;background:none;letter-spacing:.12em}
+.an-sub,.anime .op-logo{z-index:3}.anime .op-logo p.an-jp{border:0;box-shadow:none;padding:0}
+.short .anime .op-logo.fin{top:73%;font-size:23vw}body:not(.short) .wide .an-sub{bottom:14%}
