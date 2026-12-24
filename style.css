@@ -199,7 +199,7 @@ button:focus-visible{outline:4px solid var(--sun);outline-offset:2px}
  :root{--st:max(8px,env(safe-area-inset-top));--sb:max(10px,env(safe-area-inset-bottom))}
  #mini{width:62px;top:calc(var(--st) + 58px)}.plate b{font-size:14px}.plate .num{font-size:24px;padding:8px 9px 5px}.plate .tx{min-width:0;padding:3px 9px}
  .sys button{width:44px;height:44px}.wind{top:calc(var(--st) + 52px);width:92px;padding:2px 0 3px}.wind svg{width:42px;height:42px}.wind b{font-size:17px}.lie{top:calc(var(--st) + 141px);width:92px;font-size:12px}
- .foe{min-height:50px;padding:4px 10px 4px 62px;width:min(270px,34vw)}.foe .pt{width:60px;height:60px}
+ .foe{min-height:50px;padding:4px 10px 4px 62px;width:min(270px,34vw)}.foe .pt{width:60px;height:60px}.foe .say{max-width:calc(50vw - 14px);font-size:13px;padding:4px 11px;top:calc(100% + 8px)} /* one line, so it stays off the yardage tag */
  .me{width:74px;padding:0;min-height:0;height:92px;background:none;border:0;box-shadow:none}.me .pt{width:74px;height:72px;left:0;bottom:18px}.me .wrap{position:absolute;left:0;right:0;bottom:0}.me .nm{display:none}
  .clubs{left:calc(var(--sl) + 82px);grid-template-columns:repeat(4,54px);gap:5px}.clubs button{height:54px;font-size:12px}.clubs svg{width:22px;height:20px}
  .gauge{bottom:calc(var(--sb) + 60px);width:auto;left:calc(var(--sl) + 84px);right:calc(var(--sr) + 206px);transform:none;height:72px}.me .say{bottom:calc(100% + 46px)}

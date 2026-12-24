@@ -116,18 +116,44 @@ export const THEMES = {
   },
 };
 export const col = (c) => new THREE.Color(c);
+// The air on each hole. `mist` lies in the low ground: [colour, depth in metres, strength, how far off it is thickest]. `lite` is the light in the painted sky that water glitters under:
+// [across the canvas 0..1, pixels above the horizon, colour, strength]. `lamp` is what the lamps throw on the turf: [colour, strength].
+const AIR = {
+  sakura: { mist: ['#ffe6f0', 9, 0.3, 330], lite: [0.5, 220, '#fff4e0', 0.4], lamp: ['#ffd890', 0.3] },
+  cliff: { mist: ['#e4e6dc', 7, 0.4, 420], lite: [0.49, 120, '#ffe8b4', 0.75], lamp: ['#ffd890', 0.6] },
+  neon: { mist: ['#a03cd0', 8, 0.42, 300], lite: [0.6, 430, '#ff9af0', 0.8], lamp: ['#4ff0ff', 0.8] },
+  maple: { mist: ['#ffd8a4', 10, 0.42, 280], lite: [0.565, 175, '#ffe2a0', 0.7], lamp: ['#ffce7a', 0.5] },
+  marsh: { mist: ['#a8c8d4', 5, 0.52, 240], lite: [0.57, 380, '#ffe9b0', 0.8], lamp: ['#ffce5a', 0.95] },
+  frost: { mist: ['#f2f8ff', 12, 0.4, 260], lite: [0.5, 420, '#c4fff0', 0.35], lamp: ['#ffdc90', 0.6] },
+  dune: { mist: ['#ffeccc', 9, 0.3, 380], lite: [0.6, 520, '#fffbe0', 0.6] },
+  ember: { mist: ['#d8482a', 7, 0.36, 300], lite: [0.535, 390, '#ff8a2a', 0.6], lamp: ['#ff8a34', 0.95] },
+  crown: { mist: ['#ffe4f8', 9, 0.4, 380], lite: [0.6, 470, '#ffe0d8', 0.6], lamp: ['#ffe9a0', 0.6] },
+  koi: { mist: ['#f0fff6', 8, 0.5, 300], lite: [0.6, 430, '#fffff0', 0.65], lamp: ['#ffe08a', 0.4] },
+  raijin: { mist: ['#c08a94', 7, 0.4, 340], lite: [0.5, 40, '#ffc070', 0.65], lamp: ['#8fdcff', 0.75] },
+  coral: { mist: ['#1c86cc', 9, 0.36, 220], lite: [0.54, 600, '#d8ffff', 0.4], lamp: ['#ffd8f4', 0.6] },
+  clock: { mist: ['#ffe2ac', 9, 0.4, 320], lite: [0.57, 190, '#ffe4a0', 0.7], lamp: ['#ffd488', 0.7] },
+  castle: { mist: ['#8a2c54', 7, 0.5, 300], lite: [0.535, 330, '#ff5a5c', 1], lamp: ['#ff7a3c', 1] },
+  glow: { mist: ['#2fa89c', 7, 0.5, 230], lite: [0.52, 260, '#9affe0', 0.55], lamp: ['#5cffe6', 0.95] },
+  bone: { mist: ['#b8d860', 7, 0.42, 300], lite: [0.585, 360, '#fffcb8', 0.55], lamp: ['#b4ff4a', 0.75] },
+  eclipse: { mist: ['#6a6488', 5, 0.34, 380], lite: [0.515, 395, '#ffe6b0', 0.7], lamp: ['#ffe6b0', 0.8] },
+  root: { mist: ['#fff2c0', 10, 0.45, 360], lite: [0.5, 150, '#fff0b0', 0.8], lamp: ['#ffe07a', 0.6] },
+};
+for (const k in THEMES) Object.assign(THEMES[k], AIR[k]);
 
 // Uniforms shared by every toon material.
 export const U = {
   uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uShade: { value: col('#888') }, uRim: { value: col('#fff') },
   uFog: { value: col('#fff') }, uFogS: { value: col('#fff') }, uFogN: { value: 100 }, uFogF: { value: 600 }, uRain: { value: 0 }, uFlash: { value: 0 }, uWind: { value: new THREE.Vector2() }, uNeon: { value: 0 }, uPx: { value: 0.001 },
+  uMist: { value: new THREE.Vector4(0, 8, 0, 300) }, uMistC: { value: col('#fff') }, uLite: { value: new THREE.Vector3(0, 1, 0) }, uLiteC: { value: col('#000') },
 };
 export function applyTheme(t) {
   U.uSun.value.set(...t.sun).normalize(); U.uShade.value.set(t.shade); U.uRim.value.set(t.rim); U.uFog.value.set(t.fog); U.uFogS.value.set(t.skyLow); U.uFogN.value = t.fogNear; U.uFogF.value = t.fogFar; U.uNeon.value = t.neon ? 1 : 0;
+  const m = t.mist || ['#fff', 8, 0, 300]; U.uMistC.value.set(m[0]); U.uMist.value.set(0, m[1], m[2], m[3]); // the scene sets the level (x)
+  const l = t.lite || [0.5, 300, '#000', 0], a = (l[0] - 0.5) * Math.PI; U.uLite.value.set(Math.sin(a), (l[1] / 1024) * 0.75, -Math.cos(a)).normalize(); U.uLiteC.value.set(l[2]).multiplyScalar(l[3]);
 }
 
 export const GLSL = /* glsl */ `
-uniform float uTime,uFogN,uFogF,uRain,uFlash,uNeon,uPx; uniform vec3 uSun,uShade,uRim,uFog,uFogS; uniform vec2 uWind;
+uniform float uTime,uFogN,uFogF,uRain,uFlash,uNeon,uPx; uniform vec3 uSun,uShade,uRim,uFog,uFogS,uMistC,uLite,uLiteC; uniform vec4 uMist; uniform vec2 uWind;
 float h21(vec2 p){p=fract(p*vec2(234.34,435.345));p+=dot(p,p+34.23);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 vec3 wx(vec3 c,vec3 ray){ // weather + aerial perspective; haze warms toward the sun
@@ -135,16 +161,17 @@ vec3 wx(vec3 c,vec3 ray){ // weather + aerial perspective; haze warms toward the
   float g=dot(c,vec3(.3,.55,.15)); c=mix(c,mix(vec3(g),c,.72)*vec3(.72,.78,.9),uRain*.75);
   float tow=max(dot(ray.xz,uSun.xz)/(fogD*length(uSun.xz)+1e-3),0.); vec3 fc=mix(uFog,uFogS,tow*tow*.55); fc=mix(fc,fc*vec3(.55,.6,.72),uRain*.8);
   float f=smoothstep(uFogN*(1.-uRain*.55),uFogF*(1.-uRain*.4),fogD); c=mix(c,fc,f*.92);
+  float ml=exp(-max(cameraPosition.y+ray.y-uMist.x,0.)/uMist.y)*uMist.z*smoothstep(40.,uMist.w,fogD); c=mix(c,mix(uMistC,uMistC*vec3(.55,.6,.72),uRain*.8),ml*(1.-f*.5)); // mist pooled in the low ground, with ridges standing clear of it
   return c+uFlash*vec3(.55,.6,.7);
 }`;
 
-// Generic toon material: vertex colours * colour, 2.5 bands, rim, optional sway/emissive/map.
+// Generic toon material: vertex colours * colour, 2.5 bands, rim, optional sway/emissive/map. `metal` polishes it; `far` below 1 lets a landmark cut through the haze.
 export function toon(o = {}) {
   const d = {};
-  if (o.vc) d.VC = 1; if (o.map) d.MAP = 1; if (o.sway) d.SWAY = 1; if (o.dapple) d.DAPPLE = 1; if (o.spec) d.SPEC = 1; if (o.hair) d.HAIR = 1; if (o.tuft) d.TUFT = 1; if (o.patch) d.PATCH = 1;
+  if (o.vc) d.VC = 1; if (o.map) d.MAP = 1; if (o.sway) d.SWAY = 1; if (o.dapple) d.DAPPLE = 1; if (o.spec) d.SPEC = 1; if (o.hair) d.HAIR = 1; if (o.tuft) d.TUFT = 1; if (o.patch) d.PATCH = 1; if (o.metal) d.METAL = 1;
   return new THREE.ShaderMaterial({
     defines: d, side: o.side ?? THREE.FrontSide, transparent: !!o.transparent, depthWrite: o.depthWrite ?? true,
-    uniforms: { ...U, ...(o.shade ? { uShade: { value: col(o.shade) } } : {}), uCol: { value: col(o.color ?? '#fff') }, uEm: { value: o.em ?? 0 }, uMap: { value: o.map ?? null }, uRimK: { value: o.rim ?? 0.35 }, uAlpha: { value: o.alpha ?? 1 }, uHit: { value: 0 } },
+    uniforms: { ...U, ...(o.shade ? { uShade: { value: col(o.shade) } } : {}), uCol: { value: col(o.color ?? '#fff') }, uEm: { value: o.em ?? 0 }, uMap: { value: o.map ?? null }, uRimK: { value: o.rim ?? 0.35 }, uAlpha: { value: o.alpha ?? 1 }, uHit: { value: 0 }, uFar: { value: o.far ?? 1 } },
     vertexShader: /* glsl */ `${GLSL}
       varying vec3 vN,vW,vC;varying vec2 vUv;varying float vEm;
       #ifdef VC
@@ -172,7 +199,7 @@ export function toon(o = {}) {
       #endif
       vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: /* glsl */ `${GLSL}
-      uniform vec3 uCol;uniform float uEm,uRimK,uAlpha,uHit;uniform sampler2D uMap;varying vec3 vN,vW,vC;varying vec2 vUv;varying float vEm;
+      uniform vec3 uCol;uniform float uEm,uRimK,uAlpha,uHit,uFar;uniform sampler2D uMap;varying vec3 vN,vW,vC;varying vec2 vUv;varying float vEm;
       void main(){ vec3 N=normalize(vN); if(!gl_FrontFacing)N=-N; vec3 ray=vW-cameraPosition; vec3 V=-normalize(ray); vec3 b=uCol*vC; float a=uAlpha;
       #ifdef MAP
         vec4 t=texture2D(uMap,vUv); b*=t.rgb; a*=t.a; if(a<.02)discard;
@@ -191,6 +218,10 @@ export function toon(o = {}) {
       vec3 c=mix(sh,b,s1); c=mix(c*mix(vec3(.8,.78,.92),vec3(1.),s0),c,s1); c=mix(c,min(b*1.15+.05,vec3(1.)),s2);
       float tb=s1*(1.-smoothstep(.535-aa,.535+aa,l)); float bg=dot(b,vec3(.3,.55,.15)); c=mix(c,clamp(mix(vec3(bg),b,1.32),0.,1.)*mix(vec3(1.),uShade,.3),tb*.75); // saturated band where light turns to shade
       float fr=1.-max(dot(N,V),0.),ra=clamp(fwidth(fr),.004,.05); float rim=smoothstep(.69-ra,.69+ra,fr)*step(.35,l+uNeon*.3)*(1.-.5*smoothstep(60.,170.,length(ray))); c=mix(c,uRim,rim*uRimK*mix(.55,1.15,s1)); // thin edge light, strongest on the sunny side
+      c*=.94+.1*smoothstep(.45,1.,l); // a breath of gradient inside the lit side, so big shapes turn instead of sitting flat
+      #ifdef METAL
+        { vec3 R=reflect(-V,N); float h=R.y+(vn(vW.xy*.35+vW.z*.2)-.5)*.1; vec3 ev=mix(b*vec3(.34,.3,.36),mix(uFogS,b,.3),smoothstep(-.22,.06,h)); ev=mix(ev,mix(uFog,b,.45)*.86,smoothstep(.1,.6,h)); c=mix(c,ev,.46); float hs=max(dot(R,uSun),0.); c+=uRim*(smoothstep(.93,.985,hs)*.5+hs*hs*hs*hs*.16)*s1; } // polished: a bright horizon line and a hot spot
+      #endif
       #ifdef HAIR
         float hb=N.y+sin(atan(N.x,N.z)*9.)*.045+dot(N,V)*.12; c=mix(c,min(b*1.2+vec3(.2,.17,.15),vec3(1.)),smoothstep(.60,.62,hb)*(1.-smoothstep(.72,.74,hb))*s1*.75); // the ring of light on anime hair
       #endif
@@ -198,7 +229,7 @@ export function toon(o = {}) {
         vec3 H=normalize(uSun+V); c+=smoothstep(.93,.95,max(dot(N,H),0.))*.55;
       #endif
       c=mix(c,b,clamp(e,0.,1.)); c=mix(c,vec3(1.),uHit);
-      vec3 o=wx(c,ray); o=mix(o,b*(1.+max(0.,e-1.)*.5),clamp(e,0.,1.)*.8);
+      vec3 o=wx(c,ray*uFar); o=mix(o,b*(1.+max(0.,e-1.)*.5),clamp(e,0.,1.)*.8);
       gl_FragColor=vec4(o,a); }`,
   });
 }
@@ -208,7 +239,7 @@ export function ink(o = {}) {
   const d = {}; if (o.sway) d.SWAY = 1;
   return new THREE.ShaderMaterial({
     defines: d, side: THREE.BackSide,
-    uniforms: { ...U, uInk: { value: col(o.color ?? '#2b1d3a') }, uW: { value: o.w ?? 2.2 }, uMax: { value: o.max ?? 0.12 } },
+    uniforms: { ...U, uInk: { value: col(o.color ?? '#2b1d3a') }, uW: { value: o.w ?? 2.2 }, uMax: { value: o.max ?? 0.12 }, uFar: { value: o.far ?? 1 } },
     vertexShader: /* glsl */ `${GLSL}
       uniform float uW,uMax;varying vec3 vW;
       void main(){ mat4 m=modelMatrix;
@@ -221,13 +252,13 @@ export function ink(o = {}) {
         w.xz+=uWind*k*(.75+.5*sin(uTime*2.1+ph))+vec2(sin(uTime*1.7+ph),cos(uTime*1.3+ph))*k*.8;
       #endif
       float dist=length(cameraPosition-w.xyz); w.xyz+=n*min(uMax,dist*uPx*uW); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: /* glsl */ `${GLSL} uniform vec3 uInk;varying vec3 vW; void main(){ gl_FragColor=vec4(wx(uInk,vW-cameraPosition),1.); }`,
+    fragmentShader: /* glsl */ `${GLSL} uniform vec3 uInk;uniform float uFar;varying vec3 vW; void main(){ gl_FragColor=vec4(wx(uInk,(vW-cameraPosition)*uFar),1.); }`,
   });
 }
 
 // Mesh + ink child sharing geometry.
-export function inked(geo, mat, w = 2.2, max = 0.05, color) {
-  const g = new THREE.Mesh(geo, mat), o = new THREE.Mesh(geo, ink({ w, max, color })); g.add(o); g.userData.ink = o; return g;
+export function inked(geo, mat, w = 2.2, max = 0.05, color) { // the line fades into the haze exactly as its mesh does
+  const g = new THREE.Mesh(geo, mat), o = new THREE.Mesh(geo, ink({ w, max, color, far: mat.uniforms?.uFar?.value })); g.add(o); g.userData.ink = o; return g;
 }
 
 // Merge geometries with per-part colour / emissive. parts: [{g, c, e, m(Matrix4)|p,r,s}]

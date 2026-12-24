@@ -71,6 +71,7 @@ for (const h of HOLES) t(`${h.id}: a chosen target spot is reached from the tee 
 });
 for (const h of HOLES) t(`${h.id}: can be finished, without hazards on the green or a pin on a cliff`, () => {
   const W = new World(h), T = W.T, g = {}; T.grad(T.pin.x, T.pin.z, g, 1.5); assert.ok(Math.hypot(g.x, g.z) < 0.07, 'the cup sits on fair ground');
+  let steep = 0; for (let x = -4; x <= 4; x++) for (let z = -4; z <= 4; z++) if (x * x + z * z < 16) { T.grad(T.pin.x + x, T.pin.z + z, g, 1); steep = Math.max(steep, Math.hypot(g.x, g.z)); } assert.ok(steep < 0.085, `a missed putt can stop near the cup (${(steep * 100).toFixed(1)}% slope)`);
   for (let a = 0; a < 6.28; a += 0.3) assert.equal(W.surface(T.pin.x + Math.cos(a) * 5, T.pin.z + Math.sin(a) * 5), 'green');
   const s = [1, 2, 3].map((q) => playHole(h, 'none', q * 11).strokes); assert.ok(Math.min(...s) <= h.par && Math.max(...s) < h.par + 4, `${h.id}: ${s}`);
 });

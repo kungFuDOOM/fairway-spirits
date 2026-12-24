@@ -25,7 +25,7 @@ Eighteen handcrafted holes, par 72 (36 out, 36 in). Each has its own art, landma
 | Hole | Name | Par | Yards | What to expect |
 |---|---|---|---|---|
 | 10 | Dragon Koi Falls | 4 | 371 | Jade karst valley, a river to carry, a carp turning dragon as it climbs the waterfall |
-| 11 | Thunderdrum Plain | 5 | 519 | Golden grassland under a storm, lightning rods down the fairway, Raijin and his drums behind the green |
+| 11 | Thunderdrum Plain | 5 | 519 | Golden grassland under a storm, lightning rods down the fairway, a creek guarding a raised green, Raijin and his drums behind it |
 | 12 | Sunken Palace | 3 | 173 | Tee shot across a deep trench on the sea floor, jellyfish, a whale, the Dragon King's palace |
 | 13 | Clockwork Canyon | 4 | 387 | Giant turning gears, square-cut canals, airships, a clock tower at the pin |
 | 14 | Blood Moon Castle | 4 | 396 | Night drive past war banners to a green ringed by a moat, guarded by two stone samurai |
@@ -110,7 +110,7 @@ npm run balance   # AI golfer vs idle / random / smart Course
 
 `node tests/browser.mjs [desktop|portrait|landscape|holes|card|layout|picker|lengths|target|holeout] [golfer|daichi|course]` runs one part of the browser suite. `VIEW=portrait` keeps one screen and `JOBS=4` caps the number of browsers. Screenshots go to `tests/shots/`.
 
-`node tests/gfx.mjs <label> [holes, e.g. 3,8] [desktop|portrait]` takes matched graphics shots of each hole (tee, landmarks, green, turf) as `tests/shots/<label>-*.png`, and prints draw calls and triangles. Run it before and after an art change to compare.
+`node tests/gfx.mjs <label> [holes, e.g. 3,8, or all] [desktop|portrait|landscape]` takes matched graphics shots of each hole (tee, scout view, landmarks, green, turf) as `tests/shots/<label>-*.png`, and prints draw calls and triangles. `ONLY=tee,scout` keeps just those shots. Run it before and after an art change to compare.
 
 `tests/browser.mjs` uses `/usr/bin/google-chrome`; set `CHROME` to use another binary.
 
@@ -123,6 +123,7 @@ npm run balance   # AI golfer vs idle / random / smart Course
 | `src/holeout.js` | Which callout a holed ball earns, and how big the celebration is |
 | `src/ai.js`, `turn.js` | Golfer planner, Course energy, scoring and composure rules |
 | `src/scene.js`, `models.js`, `gfx.js`, `sky.js`, `particles.js` | Cel-shaded three.js rendering: hole scenes, trees and landmarks, themes, skies |
+| `src/aura.js` | Glows, low mist, light shafts and the rainbow, all in one instanced draw call per hole |
 | `src/props2.js`, `models2.js`, `skies2.js`, `shapes.js`, `paint.js` | The back nine's landmarks and skies, and the shape and paint helpers they share |
 | `src/character.js`, `portraits.js`, `lines.js` | 3D golfers, SVG portraits, cast list and dialogue |
 | `src/game.js`, `ui.js`, `audio.js` | Turn flow and cameras, HUD and screens, synthesised sound |
