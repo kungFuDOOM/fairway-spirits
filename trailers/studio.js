@@ -3,9 +3,11 @@ import '../src/main.js';
 import { OPENING } from '../src/opening.js';
 import { show as villain } from './villain.js';
 import { show as duel } from './duel.js';
+import { show as pov } from './pov.js';
+import { show as fighter } from './fighter.js';
 import css from './trailer.css';
 document.head.append(Object.assign(document.createElement('style'), { textContent: css }));
-const shows = { opening: OPENING, villain, duel };
+const shows = { opening: OPENING, villain, duel, pov, fighter };
 window.__studio = {
   shows, length: (n) => shows[n].bars * 4 * shows[n].beat,
   // Load a show and stop on its first frame, on a hand-cranked clock.

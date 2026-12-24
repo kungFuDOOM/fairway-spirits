@@ -1,4 +1,4 @@
-// Film a trailer: node trailers/film.mjs <opening|villain|duel> [portrait|landscape] [--still 1.2,3.4]
+// Film a trailer: node trailers/film.mjs <opening|villain|duel|pov|fighter> [portrait|landscape] [--still 1.2,3.4]
 // Renders every frame and the soundtrack offline, then joins them with ffmpeg into trailers/out/<show>-<view>.mp4.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawnSync } from 'node:child_process'; import { build } from 'esbuild'; import { serve, launch, ROOT } from '../tests/lib.mjs';
 const [name = 'villain', view = 'portrait'] = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--still'), si = process.argv.indexOf('--still'), stills = si > 0 && process.argv[si + 1].split(',').map(Number);

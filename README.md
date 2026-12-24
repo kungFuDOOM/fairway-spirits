@@ -82,6 +82,8 @@ npm run balance   # AI golfer vs idle / random / smart Course
 
 - `opening`: the in-game opening.
 - `villain`: Shibahime's trailer, "You are the golf course".
+- `pov`: "POV: you're the golf course", played with the real Course controls.
+- `fighter`: a fighting-game select screen where the fighter is the entire golf course.
 - `duel`: Hana against Daichi in split screen, "Who are you picking?"
 
 `--still 1.5,8` saves only those seconds as pictures, for checking a change. A show is a shot list plus a score: copy `trailers/villain.js` and add it to `trailers/studio.js`. None of this ships in `game.js`.
