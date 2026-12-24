@@ -6,8 +6,6 @@ import { audio } from '../src/audio.js';
 import { clamp, easeIn, easeInOut, easeOut, lerp, smooth } from '../src/util.js';
 
 const beat = 60 / 144, bar = beat * 4, bars = 14;
-WHO.ren = { first: 'Ren', last: 'Aokaze', tag: 'Just wants to golf', kanji: '嵐', jp: '青嵐', mode: 2, bg: ['#1794d8', '#22b8ee', '#ffffff'], pose: 'callout', mood: 'angry' };
-WHO.spirit.tag = 'She is the golf course'; WHO.spirit.last = 'The Course itself';
 
 // ---- helpers bound to the stage (o) ----
 const strokes = (o, n, note) => { // the running gag: Ren's stroke counter
@@ -112,4 +110,9 @@ export function score(b) {
   on(12, 0, (t) => { b.gtr(t, 45, bar * 0.95); b.choir(t, [57, 64, 69, 76], bar * 0.9, 1.2); b.strings(t, [69, 76, 81], bar, 1.1); }); [[0.5, 81], [1, 84], [1.5, 81], [2, 82], [2.5, 81], [3, 76]].forEach(([q, m]) => on(12, q, (t) => { bell(t, m); b.koto(t, m, 0.5); })); on(12, 2, clap);
   return E.sort((x, y) => x[0] - y[0]);
 }
-export const show = { shots, score, beat, bars };
+// Card text for this trailer only.
+const setup = () => {
+  WHO.ren = { first: 'Ren', last: 'Aokaze', tag: 'Just wants to golf', kanji: '嵐', jp: '青嵐', mode: 2, bg: ['#1794d8', '#22b8ee', '#ffffff'], pose: 'callout', mood: 'angry' };
+  WHO.spirit.tag = 'She is the golf course'; WHO.spirit.last = 'The Course itself';
+};
+export const show = { shots, score, beat, bars, setup };

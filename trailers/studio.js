@@ -2,11 +2,12 @@
 import '../src/main.js';
 import { OPENING } from '../src/opening.js';
 import { show as villain } from './villain.js';
+import { show as duel } from './duel.js';
 import css from './trailer.css';
 document.head.append(Object.assign(document.createElement('style'), { textContent: css }));
-const shows = { opening: OPENING, villain };
+const shows = { opening: OPENING, villain, duel };
 window.__studio = {
   shows, length: (n) => shows[n].bars * 4 * shows[n].beat,
   // Load a show and stop on its first frame, on a hand-cranked clock.
-  async start(name, pr) { const g = window.__game; g.manual = true; g.pr = pr; g.resize(); window.__audio.unlock(); g.toOpening(false, shows[name]); g.op.root.classList.add('film', name); document.body.classList.toggle('short', innerHeight > innerWidth); await g.op.load(); for (let i = 0; i < 100 && !g.op.on; i++) await new Promise((r) => setTimeout(r, 30)); },
+  async start(name, pr) { const g = window.__game; g.manual = true; g.pr = pr; g.resize(); window.__audio.unlock(); shows[name].setup?.(); g.toOpening(false, shows[name]); g.op.root.classList.add('film', name); document.body.classList.toggle('short', innerHeight > innerWidth); await g.op.load(); for (let i = 0; i < 100 && !g.op.on; i++) await new Promise((r) => setTimeout(r, 30)); },
 };

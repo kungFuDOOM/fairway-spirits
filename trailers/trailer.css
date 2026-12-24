@@ -14,3 +14,17 @@
 /* Landscape: counter top left, everything else out of its corner. */
 body:not(.short) .villain .op-brush.l{left:auto;right:3vw;top:8%;font-size:19vh}body:not(.short) .tr-hud.end{left:4%;bottom:auto;top:9%;translate:none;text-align:left;font-size:13vh}body:not(.short) .tr-hud.end small{margin:0}
 body:not(.short) .tr-word{font-size:min(calc(110vw/var(--n)),34vh);top:27%}body:not(.short) .tr-word.low{top:74%}body:not(.short) .villain .op-logo.fin{top:75%;font-size:19vh}
+/* The duel: split screen, scoreboard, round cards */
+.du-div{left:0;right:0;top:calc(50% - 7px);height:14px;background:#fff;border-block:4px solid var(--ink)}body:not(.short) .du-div{top:0;bottom:0;left:calc(50% - 7px);right:auto;width:14px;height:auto;border-block:0;border-inline:4px solid var(--ink)}
+.du-hud{position:absolute;z-index:3;left:50%;top:6%;translate:-50% 0;display:flex;align-items:center;gap:.22em;white-space:nowrap;font:400 min(8vh,60px)/1 Bangers;color:#fff;background:var(--ink);border:.09em solid #fff;border-radius:.4em;padding:.14em .35em .06em;rotate:-2deg}.du-hud b{font-weight:400;font-size:.8em}.du-hud .h{color:#ff9cc6}.du-hud .d{color:#ffb84a}.du-hud em{font-style:normal}.du-hud span{font-size:1.35em;animation:opslam .22s cubic-bezier(.15,1.3,.35,1) both}
+.short .du-hud{top:9.5%;font-size:10.5vw}.short .du-hud.mid{top:50%;translate:-50% -50%}
+.duel .op-cap{z-index:2}.duel .du-cap.a{bottom:54.5%}.duel .du-cap.b{bottom:21%}body:not(.short) .duel .du-cap{bottom:9%;padding:0 12px}body:not(.short) .duel .du-cap.a{right:50%}body:not(.short) .duel .du-cap.b{left:50%}
+.duel .du-pick{top:50%!important;z-index:4}
+.du-round{left:50%;top:50%;translate:-50% -50%;z-index:4;text-align:center;animation:opfade var(--d) both}.du-round b{display:block;white-space:nowrap;font-weight:400;font-size:min(24vw,30vh);line-height:.9;color:#ffd83d;-webkit-text-stroke:.12em var(--ink);paint-order:stroke fill;filter:drop-shadow(0 .05em 0 var(--ink));rotate:-6deg;animation:opslam .22s cubic-bezier(.15,1.3,.35,1) both}.du-round small{display:inline-block;margin-top:.5em;font:900 min(6.4vw,6vh)/1.2 Rounded;color:#fff;background:var(--ink);padding:.3em .8em;border-radius:.5em}
+.short .du-round{top:31%}.short .duel .op-cut.low{top:auto;bottom:24%}
+.duel .op-logo.fin,.short .duel .op-logo.fin{top:50%;font-size:min(20vw,21vh)}.duel .op-logo p{display:flex}
+.du-team{font-weight:400;white-space:nowrap;font-size:min(15vw,15vh);line-height:1;color:#fff;-webkit-text-stroke:.14em var(--ink);paint-order:stroke fill;rotate:-4deg;animation:opslam .22s cubic-bezier(.15,1.3,.35,1) both}.du-team.a{left:5%;top:7%;color:#ffd0e2}.du-team.b{right:5%;top:7%;color:#ffd58a}.short .du-team.a{left:6%;top:11%}.short .du-team.b{right:auto;left:6%;top:auto;bottom:19%}
+.short .du-round{top:50%}.du-round.low,.short .du-round.low{top:68%}.short .duel .du-cap.a{bottom:56.5%}
+.duel .op-logo p{font-size:.42em;white-space:nowrap}.duel .op-logo.fin,.short .duel .op-logo.fin{top:49%}
+body:not(.short) .du-round{top:80%}body:not(.short) .du-round b{font-size:19vh}body:not(.short) .du-hud{top:3%;font-size:6vh}body:not(.short) .duel .op-cap{font-size:5.6vh;bottom:7%}
+body:not(.short) .duel .op-logo.fin{top:74%;font-size:17vh}body:not(.short) .du-team{font-size:12vh}
