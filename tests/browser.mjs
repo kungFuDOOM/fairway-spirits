@@ -1,9 +1,9 @@
 // End-to-end: full rounds of 3, 6, 9 and 18 holes as each golfer and as the Course, at desktop, iPhone portrait and iPhone landscape.
 // Game time is stepped manually (software GL is slow); every input goes through real DOM events.
-// node tests/browser.mjs [view|holes|card|layout|picker|lengths|target|holeout|audio|daily|powers] [golfer|daichi|course]   JOBS=4 caps the number of browsers, VIEW=portrait keeps one screen
+// node tests/browser.mjs [view|holes|card|layout|picker|lengths|target|holeout|audio|daily|powers|pvp] [golfer|daichi|course]   JOBS=4 caps the number of browsers, VIEW=portrait keeps one screen
 import assert from 'node:assert/strict'; import os from 'node:os';
 import { serve, launch, open, press, SHOTS } from './lib.mjs';
-import { HOLES } from '../src/holes.js'; import { makeRound } from '../src/course.js'; import { dailyChallenge, dayBefore } from '../src/daily.js';
+import { HOLES } from '../src/holes.js'; import { makeRound } from '../src/course.js'; import { dailyChallenge, dayBefore } from '../src/daily.js'; import { passAndPlay, lobby, online } from './pvp-browser.mjs';
 // Who plays what where. Every length, and each nine, gets a full round; every screen gets an eighteen.
 const PLAN = { desktop: { golfer: [18], daichi: [3], course: [9, true] }, portrait: { golfer: [9], daichi: [6], course: [18] }, landscape: { golfer: [6], daichi: [18], course: [3] } }, plain = (s) => s.replace(/\u00ad/g, '');
 const [, , onlyV, onlyM] = process.argv, srv = await serve(), errs = [], out = [];
@@ -357,6 +357,7 @@ async function powers(view) {
 const views = ['desktop', 'portrait', 'landscape'].filter((v) => !process.env.VIEW || process.env.VIEW === v), jobs = [], add = (tag, f) => jobs.push(() => f().catch((e) => errs.push(`[${tag}] ${e.message.slice(0, 500)}`)));
 for (const [v, m] of views.flatMap((v) => ['golfer', 'daichi', 'course'].map((m) => [v, m])).sort(([a, b], [c, d]) => PLAN[c][d][0] - PLAN[a][b][0])) if ((!onlyV || onlyV === v) && (!onlyM || onlyM === m)) add(`${v} ${m}`, () => round(v, m));
 if (!onlyM) { for (const h of ['hana', 'daichi']) for (const v of views) if (!onlyV || onlyV === 'target') add(`target ${v} ${h}`, () => target(v, h)); for (const v of views) if (!onlyV || onlyV === 'holeout') add(`holeout ${v}`, () => holeout(v)); for (const v of views) if (!onlyV || onlyV === 'audio') add(`audio ${v}`, () => sound(v)); for (const v of views) for (const L of [[0, 1, 2], [3, 4, 5], [6, 7, 8], [9, 10, 11], [12, 13, 14], [15, 16, 17]]) if (!onlyV || onlyV === 'holes') add(`holes ${v} ${L[0] + 1}-${L.at(-1) + 1}`, () => holesTour(v, L)); for (const v of views) if (!onlyV || onlyV === 'powers') add(`powers ${v}`, () => powers(v)); if (!onlyV || onlyV === 'layout') add('sweep', sweep); if (!onlyV || onlyV === 'card') add('card', card); for (const v of views) if (!onlyV || onlyV === 'picker') add(`picker ${v}`, () => picker(v)); for (const v of views) if (!onlyV || onlyV === 'lengths') add(`lengths ${v}`, () => lengths(v)); if (!onlyV || onlyV === 'daily') { for (const v of views) add(`daily ${v}`, () => daily(v)); add('daily sizes', dailySizes); } }
+if (!onlyM && (!onlyV || onlyV === 'pvp')) for (const [n, f] of Object.entries({ online, passAndPlay, lobby })) for (const v of views) add(`pvp ${n} ${v}`, () => f(v, { srv, errs, out, driver, layout, cardLayout, pickLayout }));
 if (!jobs.length) errs.push(`nothing matches "${onlyV} ${onlyM || ''}"`);
 await Promise.all(Array.from({ length: Math.min(+process.env.JOBS || 8, os.cpus().length, jobs.length) }, async () => { while (jobs.length) await jobs.shift()(); }));
 console.log(out.join('\n')); console.log(errs.length ? 'FAILED\n' + errs.join('\n') : 'All browser runs passed with zero console errors'); srv.close(); process.exit(errs.length ? 1 : 0);

@@ -98,7 +98,7 @@ export class World {
       if (b.target === 0 && b.grow <= 0) { for (const t of b.trees) { this.unindex(t); this.dynTrees.splice(this.dynTrees.indexOf(t), 1); } this.patches.splice(i, 1); }
     }
     // spirit powers
-    this.mistT = Math.max(0, this.mistT - dt); this.fog += clamp((this.mistT > 0 ? 1 : 0) - this.fog, -dt * 1.6, dt * 1.6);
+    this.mistT = Math.max(0, this.mistT - dt); this.haze(dt);
     for (let i = this.wells.length - 1; i >= 0; i--) { const w = this.wells[i]; w.t -= dt; w.grow = Math.min(w.grow + dt * 1.6, wane(w.t, w.dur)); if (w.t <= 0) { this.wells.splice(i, 1); this.version++; } }
     // green tilt
     if (this.tiltT > 0) { this.tiltT -= dt; if (this.tiltT <= 0) this.tiltGoal = { x: 0, z: 0 }; }
@@ -167,6 +167,7 @@ export class World {
   // Mirage Mist: only the golfer's reading suffers. The ball, the wind and the ground are what they are.
   get misted() { return this.mistT > 0; }
   mist(dur) { this.mistT = dur; }
+  haze(dt) { this.fog += clamp((this.misted ? 1 : 0) - this.fog, -dt * 1.6, dt * 1.6); }
   // Spirit Undertow: a pull on slow, low balls. Past the limit, the oldest one lets go.
   well(x, z, k, dur) { if (this.wells.length >= WELL.max) this.wells.shift(); const w = { x, z, r: WELL.r, k, t: dur, dur, grow: 0 }; this.wells.push(w); this.version++; return w; }
   // An Earthshaker's crater. Call it once the ball has stopped: it crumbles the nearest summoned hazard it reached. Returns that hazard, if any.

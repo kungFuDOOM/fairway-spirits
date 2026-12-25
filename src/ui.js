@@ -62,7 +62,8 @@ export class UI {
     this.sound(false);
   }
   sound(m) { this.q('[data-a=mute]').innerHTML = m ? ICON.mute : ICON.snd; }
-  mode(m) { this.modeName = m; this.hud.classList.toggle('course', m === 'course'); this.e.gp.classList.toggle('hide', m !== 'golfer'); this.e.cp.classList.toggle('hide', m !== 'course'); this.q('.foe .bar').classList.toggle('en', m === 'golfer'); }
+  // Both sides share the bar in the corner: the Spirit Meter's look, and its memory of what it last drew, go when the mode changes.
+  mode(m) { this._sm = null; if (m === 'course') { const b = this.q('.me .bar'); b.className = 'bar en'; for (const a of ['role', 'aria-label', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow']) b.removeAttribute(a); } this.modeName = m; this.hud.classList.toggle('course', m === 'course'); this.e.gp.classList.toggle('hide', m !== 'golfer'); this.e.cp.classList.toggle('hide', m !== 'course'); this.q('.foe .bar').classList.toggle('en', m === 'golfer'); }
   busy(b) { if (b !== this._b) { this._b = b; this.hud.classList.toggle('busy', b); } }
   show(on) { this.hud.classList.toggle('off', !on); }
   hole(i, h) { this.e.num.textContent = i + 1; this.e.pname.textContent = h.name; }
@@ -126,8 +127,8 @@ export class UI {
     this.screen(`<div class="logo">Fairway<span>Spirits</span><q>You're playing against the golf course, not the other player. So pick a side.</q></div><div class="start"><div class="pick" role="radiogroup" aria-label="Choose your golfer"><div class="ph bang">Choose your golfer</div>${HEROES.map((h) => `<button class="hero" role="radio" data-go="hero" data-h="${h}"><span class="pt ${h}">${portrait(h, 'happy')}</span><span class="tx"><b class="bang">${CAST[h].short}</b><small>${CAST[h].tag}</small></span><i class="ck" aria-hidden="true">✓</i></button>`).join('')}</div>
       <div class="rnd"><div class="seg len" role="radiogroup" aria-label="Holes to play"><span aria-hidden="true">Holes</span>${LENGTHS.map((n) => `<button role="radio" data-go="len" data-n="${n}" aria-label="${n} holes">${n}</button>`).join('')}</div><div class="slot"><div class="seg nine" role="radiogroup" aria-label="Which nine"><button role="radio" data-go="nine" data-n="0">Front 9</button><button role="radio" data-go="nine" data-n="1">Back 9</button></div><span class="info"></span></div></div>
       <div class="modes">
-      <button class="mode g" data-go="golfer"><span class="ar"></span><h2>Play as<br>the Golfer</h2><p></p></button>
-      <button class="mode c" data-go="course"><span class="ar">${portrait('spirit', 'smug', 'sakura')}</span><h2>Play as<br>the Course</h2><p></p></button></div>
+      <button class="mode g" data-go="golfer"><span class="ar"></span><h2>Play as <br>the Golfer</h2><p></p></button>
+      <button class="mode c" data-go="course"><span class="ar">${portrait('spirit', 'smug', 'sakura')}</span><h2>Play as <br>the Course</h2><p></p></button></div>
       <div class="tbar"><div class="seg" role="group" aria-label="Difficulty">${['Gentle', 'Rival', 'Kami'].map((d, i) => `<button data-go="diff" data-d="${i}" class="${st.diff === i ? 'on' : ''}">${d}</button>`).join('')}</div><button class="btn" data-go="how" aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><button class="btn" data-go="snd" aria-label="${st.muted ? 'Sound: off' : 'Sound: on'}"><span>${st.muted ? 'Sound: off' : 'Sound: on'}</span><b aria-hidden="true">${st.muted ? ICON.mute : ICON.snd}</b></button></div></div>`, 'title');
     for (const s of ['.pick', '.len', '.nine']) { const G = this.scr.querySelector(s), R = [...G.querySelectorAll('[role=radio]')]; G.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], i = R.indexOf(document.activeElement); if (!d || i < 0) return; e.preventDefault(); const n = R[(i + d + R.length) % R.length]; n.focus(); n.click(); }); }
     this.pick(this.hero); this.scr.querySelector('.mode.g').focus({ preventScroll: true });
