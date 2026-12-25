@@ -13,12 +13,12 @@ export class Aura {
     L.forEach((o, i) => { const c = col(o.c), k = i * 4; P.set([o.x, o.y, o.z, o.near], k); S.set([o.w, o.h, KIND[o.kind], o.lean], k); C.set([c.r * o.a, c.g * o.a, c.b * o.a, o.kind === 'mist' ? o.a : o.wob], k); });
     g.setAttribute('ap', (this.ap = at(P))); g.setAttribute('as', at(S)); g.setAttribute('ac', at(C)); g.instanceCount = n;
     // Premultiplied blending: mist covers what is behind it, light only adds.
-    const m = (this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U },
-      vertexShader: `${GLSL} attribute vec4 ap,as,ac;varying vec2 q;varying vec4 vC;varying float vK,vS;
+    const m = (this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U, uK: { value: 1 } },
+      vertexShader: `${GLSL} uniform float uK;attribute vec4 ap,as,ac;varying vec2 q;varying vec4 vC;varying float vK,vS;
         void main(){ q=position.xy;vK=as.z;vS=fract(dot(ap.xyz,vec3(.137,.311,.217)));vC=ac; vec4 e=viewMatrix*vec4(ap.xyz,1.); float d=-e.z;
           if(vK>1.5&&vK<2.5){ vec3 r=normalize(vec3(cameraPosition.z-ap.z,0.,ap.x-cameraPosition.x)+1e-5); e=viewMatrix*vec4(ap.xyz+r*(q.x*as.x*(1.1-.35*q.y)+q.y*as.w)+vec3(0.,q.y*as.y,0.),1.); } // shafts stand upright
           else { e.xy+=q*as.xy; e.z+=min(as.x*.55,d*.3); } // step toward the camera, so the ground does not slice it
-          float f=smoothstep(ap.w,ap.w*2.2,d)*(1.-.75*smoothstep(uFogN,uFogF*1.15,d)); if(vK<.5)f*=1.-ac.w*(.5+.5*sin(uTime*(7.+vS*5.)+vS*40.)*sin(uTime*3.1+vS*17.)); if(vK>1.5)f*=1.-uRain*.85; vC*=f; if(vK<.5||vK>1.5)vC.a=0.;
+          float f=uK*smoothstep(ap.w,ap.w*2.2,d)*(1.-.75*smoothstep(uFogN,uFogF*1.15,d)); if(vK<.5)f*=1.-ac.w*(.5+.5*sin(uTime*(7.+vS*5.)+vS*40.)*sin(uTime*3.1+vS*17.)); if(vK>1.5)f*=1.-uRain*.85; vC*=f; if(vK<.5||vK>1.5)vC.a=0.;
           gl_Position=f<.004?vec4(2.,2.,2.,1.):projectionMatrix*e; }`,
       fragmentShader: `${GLSL} varying vec2 q;varying vec4 vC;varying float vK,vS;
         void main(){ float r=length(q),k; vec4 c=vC;

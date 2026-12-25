@@ -1,6 +1,7 @@
 // The living course: terrain + weather + dynamic hazards. DOM-free.
 import { Terrain, plantTrees, TREE, CELL } from './terrain.js';
 import { clamp, lerp, smooth, hyp, rng } from './util.js';
+import { DEEP_POWERS, MIRE, BLOOM_GAP, GREEN_GAP, WELL, wane } from './course-powers.js';
 
 export const POWERS = {
   gale:   { id: 'gale',   name: 'Gale Shift',   key: '1', cost: 20, cd: 9,  dur: 9 },
@@ -8,6 +9,7 @@ export const POWERS = {
   warp:   { id: 'warp',   name: 'Green Warp',   key: '3', cost: 24, cd: 9,  dur: 5.5 },
   growth: { id: 'growth', name: 'Overgrowth',   key: '4', cost: 30, cd: 10 },
   tempest:{ id: 'tempest',name: 'Tempest',      key: '5', cost: 38, cd: 24, dur: 17 },
+  ...DEEP_POWERS,
 };
 export const POWER_IDS = Object.keys(POWERS);
 
@@ -19,6 +21,9 @@ export class World {
     this.dynTrees = [];
     this.bunkers = [];   // {x,z,r,grow,target}
     this.patches = [];   // overgrowth rough {x,z,r,grow,target}
+    this.wells = [];     // Spirit Undertow {x,z,r,k,t,dur,grow}
+    this.cleared = [];   // ground an Earthshaker broke up {x,z,r}: plays as fairway
+    this.mistT = 0; this.fog = 0; // Mirage Mist: seconds left, and how thick it looks
     const w = hole.wind;
     this.baseWind = { x: Math.sin(w.angle) * w.speed, z: -Math.cos(w.angle) * w.speed };
     this.wind = { ...this.baseWind };
@@ -92,6 +97,9 @@ export class World {
       for (const t of b.trees) t.grow = b.grow;
       if (b.target === 0 && b.grow <= 0) { for (const t of b.trees) { this.unindex(t); this.dynTrees.splice(this.dynTrees.indexOf(t), 1); } this.patches.splice(i, 1); }
     }
+    // spirit powers
+    this.mistT = Math.max(0, this.mistT - dt); this.fog += clamp((this.mistT > 0 ? 1 : 0) - this.fog, -dt * 1.6, dt * 1.6);
+    for (let i = this.wells.length - 1; i >= 0; i--) { const w = this.wells[i]; w.t -= dt; w.grow = Math.min(w.grow + dt * 1.6, wane(w.t, w.dur)); if (w.t <= 0) { this.wells.splice(i, 1); this.version++; } }
     // green tilt
     if (this.tiltT > 0) { this.tiltT -= dt; if (this.tiltT <= 0) this.tiltGoal = { x: 0, z: 0 }; }
     const dx = this.tiltGoal.x - this.tilt.x, dz = this.tiltGoal.z - this.tilt.z;
@@ -104,19 +112,19 @@ export class World {
   }
 
   // Legal spot for a ground hazard: off the green, off the golfer, on land.
-  legalSpot(x, z, r, avoid) {
+  legalSpot(x, z, r, avoid, gap = GREEN_GAP) {
     for (let k = 0; k < 25; k++) { // nudge outward in rings until something fits
-      const R = Math.ceil(k / 8) * 4.5, a = (k % 8) * 0.785, s = this.trySpot(x + Math.cos(a) * R, z + Math.sin(a) * R, r, avoid);
+      const R = Math.ceil(k / 8) * 4.5, a = (k % 8) * 0.785, s = this.trySpot(x + Math.cos(a) * R, z + Math.sin(a) * R, r, avoid, gap);
       if (s) return s;
     }
     return null;
   }
-  trySpot(x, z, r, avoid) {
+  trySpot(x, z, r, avoid, gap) {
     const T = this.T;
     for (let it = 0; it < 40; it++) {
       let moved = false;
       const g = T.bilinear(T.green, x, z);
-      if (g < r + 0.5) { // push outward from the pin
+      if (g < r + gap) { // push outward from the pin
         let dx = x - T.pin.x, dz = z - T.pin.z; let l = hyp(dx, dz); if (l < 0.01) { dx = 0; dz = 1; l = 1; }
         x += (dx / l) * 1.2; z += (dz / l) * 1.2; moved = true;
       }
@@ -124,14 +132,15 @@ export class World {
       if (!moved) break;
     }
     const teeD = hyp(x - T.tee.x, z - T.tee.z);
-    if (!T.inBounds(x, z) || teeD < 14 || T.bilinear(T.water, x, z) < 1 || T.bilinear(T.green, x, z) < r * 0.6) return null;
+    if (!T.inBounds(x, z) || teeD < 14 || T.bilinear(T.water, x, z) < 1 || T.bilinear(T.green, x, z) < r + gap) return null;
     return { x, z };
   }
 
   gale(dirX, dirZ, speed, dur) { this.gust = { x: dirX * speed, z: dirZ * speed, t: dur }; this.guard = 1; this.version++; }
   bloom(x, z, r) {
     // Casting onto an existing summoned bunker expands it.
-    for (const b of this.bunkers) if (b.target && hyp(b.x - x, b.z - z) < b.r * 0.8) { b.x = lerp(b.x, x, 0.4); b.z = lerp(b.z, z, 0.4); b.r = Math.min(b.r + 2, 8.5); b.grow = 0.7; this.reheight(this.rectOf(b.x, b.z, b.r + 9)); this.version++; return b; }
+    const clear = (px, pz) => this.T.bilinear(this.T.green, px, pz) - MIRE - BLOOM_GAP; // the biggest bloom that still leaves the green alone
+    for (const b of this.bunkers) if (b.target && hyp(b.x - x, b.z - z) < b.r * 0.8) { const nx = lerp(b.x, x, 0.4), nz = lerp(b.z, z, 0.4); if (clear(nx, nz) >= b.r) { b.x = nx; b.z = nz; } b.r = Math.max(b.r, Math.min(b.r + 2, 8.5, clear(b.x, b.z))); b.grow = 0.7; this.reheight(this.rectOf(b.x, b.z, b.r + 9)); this.version++; return b; }
     const alive = this.bunkers.filter((b) => b.target);
     if (alive.length >= 5) alive[0].target = 0;
     const b = { x, z, r, grow: 0, target: 1 }; this.bunkers.push(b); this.version++; return b;
@@ -155,12 +164,26 @@ export class World {
   warp(dirX, dirZ, slope, dur) { this.tiltGoal = { x: -dirX * slope, z: -dirZ * slope }; this.tiltT = dur; this.version++; }
   tempest(dur) { this.rainT = dur; this.version++; }
 
+  // Mirage Mist: only the golfer's reading suffers. The ball, the wind and the ground are what they are.
+  get misted() { return this.mistT > 0; }
+  mist(dur) { this.mistT = dur; }
+  // Spirit Undertow: a pull on slow, low balls. Past the limit, the oldest one lets go.
+  well(x, z, k, dur) { if (this.wells.length >= WELL.max) this.wells.shift(); const w = { x, z, r: WELL.r, k, t: dur, dur, grow: 0 }; this.wells.push(w); this.version++; return w; }
+  // An Earthshaker's crater. Call it once the ball has stopped: it crumbles the nearest summoned hazard it reached. Returns that hazard, if any.
+  shatter({ x, z, r }) {
+    this.cleared.push({ x, z, r }); const hit = [...this.bunkers, ...this.patches].filter((b) => b.target).map((b) => ({ b, d: hyp(b.x - x, b.z - z) - b.r - (this.bunkers.includes(b) ? MIRE : 0) })).filter((o) => o.d < r).sort((a, b) => a.d - b.d)[0];
+    if (hit) hit.b.target = 0; this.version++; return hit ? hit.b : null;
+  }
+
   surface(x, z) {
     const T = this.T;
     if (T.height(x, z) < T.level - 0.02) return 'water';
-    for (const b of this.bunkers) if (b.grow > 0.3 && hyp(x - b.x, z - b.z) < b.r * b.grow) return 'sand';
-    if (T.bilinear(T.sand, x, z) < 0) return 'sand';
-    if (T.bilinear(T.green, x, z) < 0) return 'green';
+    const broken = this.cleared.length && this.cleared.some((c) => hyp(x - c.x, z - c.z) < c.r);
+    if (!broken && T.bilinear(T.sand, x, z) < 0) return 'sand';
+    if (T.bilinear(T.green, x, z) < 0) return 'green'; // nothing summoned ever counts on the green
+    if (broken) return 'fairway';
+    let mire = false; for (const b of this.bunkers) if (b.grow > 0.3) { const d = hyp(x - b.x, z - b.z); if (d < b.r * b.grow) return 'sand'; if (d < b.r * b.grow + MIRE) mire = true; }
+    if (mire) return 'mire';
     for (const p of this.patches) if (p.grow > 0.3 && hyp(x - p.x, z - p.z) < p.r * p.grow) return 'jungle';
     if (T.bilinear(T.fair, x, z) < 0) return 'fairway';
     return 'rough';

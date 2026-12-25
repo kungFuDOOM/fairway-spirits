@@ -10,12 +10,14 @@ import { portrait } from '../src/portraits.js';
 import { LINES } from '../src/lines.js';
 import { LENGTHS, makeRound, loadBests, tuning, pickPower, golferRank, courseRank, evenish } from '../src/course.js';
 import { World, POWERS } from '../src/world.js';
-import { simulate, CLUBS, launch, step, makeBall } from '../src/physics.js';
+import { simulate, CLUBS, SURF, G, launch, step, makeBall } from '../src/physics.js';
 import { rng } from '../src/util.js';
 import { castPower, planNow, Spirit } from '../src/ai.js';
 import { teeBall, playHole } from '../src/turn.js';
 import { clearWorld, rangeOf, powerFor, landing, solveSpot, touch, gaugeSpeed, strikePass, canStrike } from '../src/aim.js';
 import { holeCall, holeVoice } from '../src/holeout.js';
+import { SIGNATURES, QUAKE, METER, SpiritMeter, swingCharge, landingCharge, holeCharge } from '../src/signatures.js';
+import { DEEP_POWERS, MIRE, BLOOM_GAP, WELL, MISREAD, misread, undertow, castBlock, foeDeck, leanOf } from '../src/course-powers.js';
 const args = process.argv.slice(2);
 if (!args.length) {
   const jobs = [['rules'], ...[0, 1, 2, 3, 4, 5].map((k) => ALL.filter((_, i) => i % 6 === k).map((h) => h.id))], res = await Promise.all(jobs.map((j) => new Promise((ok) => execFile(process.execPath, [fileURLToPath(import.meta.url), ...j], { maxBuffer: 1e7 }, (e, out, err) => ok({ e, out, err })))));
@@ -75,7 +77,79 @@ for (const h of HOLES) t(`${h.id}: can be finished, without hazards on the green
   for (let a = 0; a < 6.28; a += 0.3) assert.equal(W.surface(T.pin.x + Math.cos(a) * 5, T.pin.z + Math.sin(a) * 5), 'green');
   const s = [1, 2, 3].map((q) => playHole(h, 'none', q * 11).strokes); assert.ok(Math.min(...s) <= h.par && Math.max(...s) < h.par + 4, `${h.id}: ${s}`);
 });
+// ---- Signature Shots and the deeper powers, on every hole ----
+const grow = (W, s) => { for (let i = 0; i < s * 30; i++) W.update(1 / 30); }, fly = (W, b, shot, each) => { const l = launch(makeBall(b.x, b.y, b.z), W, shot); let i = 0; while (l.mode !== 'done' && l.t < 26) { step(l, W); if (each && ++i % 4 === 0) each(l); } return l; };
+for (const h of HOLES) t(`${h.id}: Signature Shots fly exactly as previewed`, () => {
+  const W = new World(h), b = teeBall(W); castPower(W, 'gale', { dir: { x: 1, z: 0 } }); grow(W, 1.5); W.well(b.x, b.z - 150, 1, 16); W.bloom(b.x + 4, b.z - 165, 5.6); grow(W, 1.2);
+  for (const sig of ['hana', 'daichi']) for (const club of ['driver', 'iron', 'wedge']) for (const [power, spinY, spinX] of [[1, 0, 0], [0.7, 1, -0.5]]) {
+    const shot = { club, power, aim: 0.04, spinY, spinX, sig }, path = [], s = simulate(W, b, shot, path), l = fly(W, b, shot); assert.deepEqual([l.x, l.y, l.z, l.t, l.result], [s.b.x, s.b.y, s.b.z, s.b.t, s.b.result], `${sig} ${club}`); assert.deepEqual(path.slice(-3), [l.x, l.y, l.z], 'the drawn arc ends where the ball does'); assert.deepEqual(simulate(W, b, shot).b, s.b, 'and drawing it changes nothing');
+  }
+});
+for (const h of HOLES) t(`${h.id}: Bunker Bloom never touches the green, however often it is cast or expanded`, () => {
+  const W = new World(h), T = W.T, r = rng(9), p = T.pin, green = [], near = []; for (let x = -26; x <= 26; x += 1.3) for (let z = -26; z <= 26; z += 1.3) if (W.surface(p.x + x, p.z + z) === 'green') green.push([p.x + x, p.z + z]); assert.ok(green.length > 60);
+  let cast = 0; for (let i = 0; i < 40; i++) { const a = r() * 6.28, d = r() * 22, c = castPower(W, 'bunker', { target: { x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d } }); if (c.ok) cast++; if (i % 8 === 0) near.push(...W.bunkers.map((b) => ({ ...b }))); if (i % 4 === 0) grow(W, 1.2); }
+  assert.ok(cast > 20, `${cast} blooms landed`); near.push(...W.bunkers); for (const b of near) for (let a = 0; a < 6.28; a += 0.2) for (const k of [1, 0.6]) { const x = b.x + Math.cos(a) * (b.r + MIRE) * k, z = b.z + Math.sin(a) * (b.r + MIRE) * k; assert.ok(T.bilinear(T.green, x, z) > 0, 'sand and mire stay off the green'); }
+  grow(W, 2); for (const [x, z] of green) assert.equal(W.surface(x, z), 'green'); assert.ok(W.bunkers.every((b) => b.r <= 8.5 && T.bilinear(T.green, b.x, b.z) >= b.r + MIRE + BLOOM_GAP - 1e-9));
+  W.bunkers.push({ x: p.x, z: p.z, r: 6, grow: 1, target: 1 }); assert.equal(W.surface(p.x, p.z), 'green', 'even one forced onto the cup would not play as sand');
+});
+for (const h of HOLES) t(`${h.id}: Spirit Undertow stays off the green, lets every ball settle, and is deterministic`, () => {
+  const W = new World(h), T = W.T, p = T.pin, r = rng(4); let n = 0, moved = 0;
+  for (let i = 0; i < 6; i++) {
+    const a = r() * 6.28, c = castPower(W, 'undertow', { target: { x: p.x + Math.cos(a) * i * 4, z: p.z + Math.sin(a) * i * 4 } }); if (!c.ok) continue; n++; for (let q = 0; q < 6.28; q += 0.2) assert.ok(T.bilinear(T.green, c.x + Math.cos(q) * WELL.r, c.z + Math.sin(q) * WELL.r) > 0, 'the pull never reaches the green'); grow(W, 1);
+    for (let j = 0; j < 8; j++) { const q = r() * 6.28, d = 3 + r() * 9, x = c.x + Math.cos(q) * d, z = c.z + Math.sin(q) * d; if (W.surface(x, z) === 'water' || !T.inBounds(x, z)) continue; const go = () => { const b = makeBall(x, T.height(x, z), z); b.mode = 'roll'; b.vx = -Math.cos(q + 0.5) * 6; b.vz = -Math.sin(q + 0.5) * 6; while (b.mode !== 'done') step(b, W); return b; }; const b = go(), b2 = go(); assert.deepEqual([b.x, b.z, b.t], [b2.x, b2.z, b2.t]); assert.ok(b.t < 14 && b.result !== null, `settles (${b.t.toFixed(1)} s)`); const w = W.wells.splice(0), dry = go(); W.wells = w; if (Math.hypot(b.x - dry.x, b.z - dry.z) > 0.3) moved++; }
+  }
+  assert.ok(n >= 3 && W.wells.length <= WELL.max, `${n} wells`); assert.ok(moved > 5, `${moved} balls felt it`); grow(W, DEEP_POWERS.undertow.dur + 1); assert.equal(W.wells.length, 0, 'and it fades');
+});
 if (args.includes('rules')) {
+// A flat, endless lawn to measure on.
+const lawn = (surf = 'fairway', wind = { x: 0, z: 0 }) => ({ T: { height: () => 0, grad: (x, z, o) => Object.assign(o, { x: 0, z: 0 }), level: -99, pin: { x: 1e5, z: 1e5 }, inBounds: () => true, x0: -1e6, nx: 1e7 }, wind, rain: 0, wells: [], treesNear: () => null, surface: typeof surf === 'function' ? surf : () => surf }), FULL = ['driver', 'iron', 'wedge'], hit = (W, club, sig, o) => simulate(W, makeBall(), { club, power: 1, aim: 0, sig, ...o });
+t('Spirit Meter: starts part full, caps at 100, arms freely, pays on the swing', () => {
+  const m = new SpiritMeter(); assert.ok(m.value >= 35 && m.value <= 40); assert.equal(m.toggle(), false, 'nothing to arm yet'); assert.equal(m.armed, false); assert.equal(m.spend(), false); assert.equal(m.value, METER.start, 'a plain swing costs nothing');
+  assert.equal(m.gain(30), false); assert.equal(m.gain(500), true, 'says when it fills'); assert.equal(m.value, 100); assert.equal(m.gain(10), false, 'but only once'); assert.equal(m.value, 100); m.gain(-50); assert.equal(m.value, 100, 'charging never drains');
+  for (const on of [true, false, true, false]) { assert.equal(m.toggle(), true); assert.equal(m.armed, on); assert.equal(m.value, 100, 'arming is free and reversible'); } assert.equal(m.spend(), false); assert.equal(m.value, 100);
+  m.toggle(); assert.equal(m.spend(), true); assert.deepEqual([m.value, m.armed], [0, false]); assert.equal(m.spend(), false); for (const bad of [NaN, undefined, -5]) { m.value = bad; assert.equal(m.value, 0); }
+});
+t('Spirit Meter: charges for good golf, fast enough for a three-hole round', () => {
+  const S = (perfect, good, o) => swingCharge({ perfect, good, ...o }); assert.ok(S(true, true) >= 30 && S(true, true) <= 35 && S(false, true) >= 15 && S(false, true) <= 20); assert.equal(S(false, false), 0); assert.ok(S(true, true, { putt: true }) < S(true, true)); assert.equal(S(true, true, { signature: true }), 0, 'a Signature Shot never pays for the next');
+  const L = (tag, strokes, par) => landingCharge({ tag, strokes, par }); assert.ok(L('fairway', 1, 4) >= 15 && L('fairway', 1, 4) <= 20); assert.ok(L('green', 2, 4) >= 15 && L('green', 2, 4) <= 20 && L('green', 3, 4) < L('green', 2, 4), 'greens in regulation'); assert.ok(L('pin', 2, 4) > L('green', 2, 4)); for (const k of ['water', 'ob']) assert.equal(L(k, 1, 4), 0); for (const k of ['sand', 'mire', 'rough', 'short']) assert.ok(L(k, 1, 4) < 10);
+  const H = (strokes, par, putt = true) => holeCharge({ strokes, par, putt }); assert.ok(H(3, 4) >= 25 && H(2, 4) > H(3, 4) && H(2, 4) <= 40 && H(1, 3) >= H(2, 4)); assert.ok(H(4, 4, false) > H(4, 4)); assert.equal(H(6, 4), 0);
+  // three tidy but unspectacular holes, and nothing but good (never perfect) swings
+  const m = new SpiritMeter(); let shots = 0; const arm = () => { if (m.full) { m.toggle(); m.spend(); shots++; } }; for (const par of [4, 3, 5]) { for (let s = 1; s <= par; s++) { const putt = s > par - 2; if (!putt) arm(); m.gain(S(false, true, { putt })); if (!putt) m.gain(L(s === par - 2 ? 'green' : 'fairway', s, par)); } m.gain(H(par, par)); } assert.ok(shots >= 1 && shots <= 4, `${shots} in three holes`);
+});
+t('Gale-Piercer: no wind touches it, more carry, a flatter arc, and it sits down', () => {
+  for (const club of FULL) for (const surf of ['fairway', 'green']) {
+    const W = lawn(surf), a = hit(W, club), s = hit(W, club, 'hana'), carry = -s.land.z / -a.land.z; assert.ok(carry > 1.11 && carry < 1.16, `${club} carries ${carry.toFixed(3)}x`); assert.ok(s.apex < a.apex * 0.92, 'lower'); const run = (r) => Math.hypot(r.b.x - r.land.x, r.b.z - r.land.z); assert.ok(run(s) < 6 && run(s) < run(a) * 0.6, `${club} runs ${run(s).toFixed(1)} m on ${surf}, not ${run(a).toFixed(1)}`);
+    for (const wind of [{ x: 14, z: 0 }, { x: -9, z: 11 }, { x: 0, z: -16 }]) { const g = hit(lawn(surf, wind), club, 'hana'); assert.deepEqual([g.b.x, g.b.z, g.apex], [s.b.x, s.b.z, s.apex], 'identical in a gale'); assert.ok(Math.hypot(hit(lawn(surf, wind), club).b.x - a.b.x, hit(lawn(surf, wind), club).b.z - a.b.z) > 5, 'which moves an ordinary shot'); }
+  }
+  const W = new World(ALL[1]), b = teeBall(W), shot = { club: 'iron', power: 0.8, aim: 0, sig: 'hana' }, calm = simulate(W, b, shot).b; castPower(W, 'gale', { dir: { x: 1, z: 0 } }); const l = fly(W, b, shot, () => W.update(4 / 120)); assert.deepEqual([l.x, l.z], [calm.x, calm.z], 'even when the Course casts mid-flight');
+});
+t('Earthshaker: more power, bites back, and breaks the ground it lands in', () => {
+  for (const club of FULL) for (const surf of ['fairway', 'green']) { const W = lawn(surf), a = hit(W, club), s = hit(W, club, 'daichi'), carry = s.land.z / a.land.z, back = s.b.z - s.land.z; assert.ok(carry > 1.09 && carry < 1.13, `${club} carries ${carry.toFixed(3)}x`); assert.ok(back > 0.1 && back < 5, `${club} pulls back ${back.toFixed(2)} m on ${surf}`); assert.ok(a.b.z < a.land.z - 5, 'an ordinary one runs on'); }
+  for (const surf of ['sand', 'mire', 'rough', 'jungle']) { const ev = [], W = lawn(surf), b = launch(makeBall(), W, { club: 'iron', power: 1, aim: 0, sig: 'daichi' }); W.surface = (x, z) => (-z > 30 ? surf : 'fairway'); while (b.mode !== 'done') step(b, W, (k, d) => ev.push([k, d])); const q = ev.filter((e) => e[0] === 'quake'); assert.equal(q.length, 1, 'one tremor'); assert.deepEqual(q[0][1], { surf, broke: true }); assert.equal(ev.find((e) => e[0] === 'bounce')[1].surf, 'fairway', `${surf} is broken before it can grab the ball`); assert.equal(b.crater.r, QUAKE.r); }
+  const ok = hit(lawn('green'), 'iron', 'daichi').b; assert.equal(ok.crater, null, 'greens and fairways are left alone'); assert.equal(hit(lawn('water'), 'iron', 'daichi').result, 'water', 'and water is still water');
+  // a real bloom: the lie is clean, the hazard crumbles, and only that one
+  const W = new World(ALL[0]), b = teeBall(W), shot = { club: 'iron', power: 0.9, aim: 0, sig: 'daichi' }, L = simulate(W, b, shot).land; W.bloom(L.x, L.z, 5.6); W.bloom(L.x + 24, L.z, 5.6); grow(W, 1.5); const s = simulate(W, b, shot); assert.equal(W.surface(s.land.x, s.land.z), 'sand'); assert.ok(s.b.crater);
+  const l = fly(W, b, shot); assert.deepEqual([l.x, l.z], [s.b.x, s.b.z]); assert.equal(W.cleared.length, 0, 'the world only changes once the ball is down'); const hitOne = W.shatter(l.crater); assert.equal(hitOne, W.bunkers[0]); assert.equal(W.surface(l.crater.x, l.crater.z), 'fairway'); grow(W, 2); assert.equal(W.bunkers.length, 1, 'the other bloom stands'); assert.equal(W.surface(l.x, l.z), 'fairway');
+  W.shatter({ x: W.T.pin.x, z: W.T.pin.z, r: 3 }); assert.equal(W.surface(W.T.pin.x, W.T.pin.z), 'green');
+});
+t('Signature Shots are never putts, and an unknown one is an ordinary shot', () => { const W = lawn('green'), p = { club: 'putter', power: 0.5, range: 18, aim: 0 }; assert.deepEqual(simulate(W, makeBall(), { ...p, sig: 'hana' }).b, simulate(W, makeBall(), p).b); assert.deepEqual(hit(W, 'iron', 'nobody').b, hit(W, 'iron').b); assert.deepEqual(Object.keys(SIGNATURES).sort(), ['daichi', 'hana']); const C = clearWorld(lawn()), b = makeBall(); for (const sig of ['hana', 'daichi']) for (const club of FULL) { const s = { club, power: 0.5, aim: 0, sig }, R = rangeOf(C, b, s), o = solveSpot(C, b, s, { x: 0, z: -R.max * 0.7 }); assert.ok(o.e < R.max * 0.01, `${sig} ${club}: the target solver knows the shot`); assert.ok(R.max > rangeOf(C, b, { ...s, sig: null }).max * 1.08); } });
+t('Undertow pull is bounded: weaker than any friction it meets, silent at the centre, tiring', () => {
+  const W = lawn(), o = {}; W.wells = [{ x: 0, z: 0, r: WELL.r, k: 1, grow: 1 }, { x: 2, z: 0, r: WELL.r, k: 1, grow: 1 }]; let top = 0; for (let x = -12; x <= 12; x += 0.25) for (let z = -12; z <= 12; z += 0.5) if (undertow({ x, z, pulled: 0 }, W, o, false)) top = Math.max(top, Math.hypot(o.x, o.z)); assert.ok(top > 1.5 && top <= WELL.pull + 1e-9); for (const k of ['fairway', 'rough', 'mire', 'sand', 'jungle']) assert.ok(WELL.pull < SURF[k].mu * G, k);
+  W.wells.length = 1; assert.ok(!undertow({ x: 0, z: 0 }, W, o, false)); undertow({ x: 0.05, z: 0, pulled: 0 }, W, o, false); assert.ok(Math.hypot(o.x, o.z) < 0.05); undertow({ x: 4, z: 0, pulled: 0 }, W, o, false); assert.ok(o.x < -1 && Math.abs(o.z) < 1e-9, 'toward the centre'); assert.ok(!undertow({ x: 4, z: 0, pulled: WELL.hold }, W, o, false), 'it lets go'); assert.ok(!undertow({ x: WELL.r + 0.1, z: 0, pulled: 0 }, W, o, false));
+  // rolling past one bends toward it; high in the air nothing happens; a resting ball stays put
+  const roll = (wells) => { const w = lawn(), b = makeBall(); w.wells = wells; b.mode = 'roll'; b.vz = -9; while (b.mode !== 'done') step(b, w); return b; }, a = roll([]), c = roll([{ x: 5, z: -12, r: WELL.r, k: 1, grow: 1 }]); assert.ok(c.x > 0.5 && c.x < 5 && a.x === 0, `bends ${c.x.toFixed(2)} m`); assert.ok(c.t < a.t + WELL.hold);
+  const hi = makeBall(3, 40, 0); hi.mode = 'air'; step(hi, W); assert.equal(hi.pulled, 0); assert.equal(hi.vx, 0);
+});
+t('Mirage Mist only clouds the reading, by a bounded amount, and lifts', () => {
+  const r = rng(8); let side = 0; for (let i = 0; i < 4000; i++) for (const club of ['driver', 'putter']) { const k = club === 'putter' ? MISREAD.putt : 1, s = misread({ club, aim: 0.3, power: 0.8 }, r), d = Math.abs(s.aim - 0.3); assert.ok(d >= MISREAD.aimMin * k - 1e-12 && d <= MISREAD.aimMax * k + 1e-12 && Math.abs(s.power / 0.8 - 1) <= MISREAD.power * k + 1e-12); side += Math.sign(s.aim - 0.3); } assert.ok(Math.abs(side) < 400, 'either way'); assert.ok(MISREAD.aimMax < 0.06, 'under three and a half degrees');
+  const W = new World(ALL[0]), b = teeBall(W), shot = { club: 'iron', power: 1, aim: 0 }, v = W.version, a = simulate(W, b, shot).b; assert.ok(castPower(W, 'mist', {}).ok); grow(W, 1); assert.ok(W.misted && W.fog === 1); assert.equal(W.version, v, 'nothing for Ren to plan around'); W.wind = { ...W.baseWind }; assert.deepEqual([simulate(W, b, shot).b.x, simulate(W, b, shot).b.z], [a.x, a.z], 'the ball never sees it'); grow(W, DEEP_POWERS.mist.dur + 1); assert.ok(!W.misted && W.fog === 0);
+});
+t('the deeper powers: prices, when they can be cast, and a fair AI Course', () => {
+  const s = new Spirit({ start: 100 }); for (const id of ['mist', 'undertow']) { assert.ok(s.can(id)); s.spend(id); assert.ok(!s.can(id)); } assert.equal(s.energy, 100 - DEEP_POWERS.mist.cost - DEEP_POWERS.undertow.cost); assert.ok(s.cost('undertow', true) > s.cost('undertow')); s.update(20); assert.ok(s.can('mist') && s.can('undertow')); assert.deepEqual(Object.values(POWERS).map((p) => p.key), ['1', '2', '3', '4', '5', '6', '7']);
+  assert.ok(castBlock('mist', { fly: true }) && castBlock('mist', { misted: true }) && !castBlock('mist', {})); assert.ok(castBlock('undertow', { putting: true }) && !castBlock('undertow', { fly: true })); assert.equal(castBlock('gale', { fly: true, putting: true }), '');
+  const r = rng(2), share = (hi) => { let n = 0; for (let i = 0; i < 2000; i++) n += foeDeck(hi, 'aim', false, new Set(), r).length > 0; return n / 2000; }; assert.equal(share(0) + share(1), 0, 'the first two holes stay gentle'); assert.ok(share(4) > 0.15 && share(4) < 0.45 && share(9) > 0.65 && share(17) < 0.95, 'the back nine leans on them'); assert.deepEqual(foeDeck(12, 'aim', true, new Set(), () => 0), [], 'never against a putt'); assert.deepEqual(foeDeck(12, 'aim', false, new Set(['mist', 'undertow']), () => 0), [], 'each once a hole'); for (const h of ALL.slice(9)) assert.ok(leanOf(h).some((p) => DEEP_POWERS[p]), h.id); for (const h of ALL) for (const p of leanOf(h)) assert.ok(POWERS[p]);
+  for (const w of ['spirit', 'ren', 'daichi']) for (const id of ['mist', 'undertow']) assert.ok(LINES[w][id].length > 1, `${w} on ${id}`); for (const w of ['hana', 'daichi']) assert.ok(LINES[w].spirit.length > 1);
+});
 t('eighteen holes, par 72, every one distinct and fully dressed', () => {
   assert.equal(ALL.length, 18); assert.equal(COURSE_PAR, 72); assert.deepEqual(ALL.map((h) => h.par), [4, 3, 5, 4, 4, 3, 4, 4, 5, 4, 5, 3, 4, 4, 3, 4, 4, 5]);
   for (const k of ['id', 'name', 'jp', 'seed', 'intro']) assert.equal(new Set(ALL.map((h) => h[k])).size, 18, k); assert.equal(new Set(ALL.map((h) => h.spirit.form)).size, 18); assert.equal(new Set(ALL.map((h) => h.spirit.title)).size, 18);

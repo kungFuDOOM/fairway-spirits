@@ -2,8 +2,9 @@
 import { simulate, CLUBS, SURF, CUP_R } from './physics.js';
 import { POWERS } from './world.js';
 import { clamp, lerp, hyp, gauss } from './util.js';
+import { MIRE, BLOOM_GAP, WELL } from './course-powers.js';
 
-const LIE_COST = { fairway: 0, green: 0, rough: 0.28, sand: 0.5, jungle: 0.62, water: 1.6 };
+const LIE_COST = { fairway: 0, green: 0, rough: 0.28, sand: 0.5, mire: 0.4, jungle: 0.62, water: 1.6 };
 
 export function strokesToGo(W, x, z, surf) {
   const T = W.T, d = hyp(x - T.pin.x, z - T.pin.z);
@@ -97,7 +98,7 @@ export function humanise(W, ball, plan, comp, rattle, skill, rnd = Math.random) 
 export class Spirit {
   constructor(o = {}) { this.max = 100; this.energy = o.start ?? 60; this.regen = o.regen ?? 3.4; this.cds = {}; for (const k in POWERS) this.cds[k] = 0; }
   update(dt) { this.energy = Math.min(this.max, this.energy + this.regen * dt); for (const k in this.cds) this.cds[k] = Math.max(0, this.cds[k] - dt); }
-  cost(id, rush) { return Math.round(POWERS[id].cost * (rush && (id === 'bunker' || id === 'growth') ? 1.4 : 1)); }
+  cost(id, rush) { return Math.round(POWERS[id].cost * (rush && ['bunker', 'growth', 'undertow'].includes(id) ? 1.4 : 1)); }
   can(id, rush) { return this.cds[id] <= 0 && this.energy >= this.cost(id, rush); }
   spend(id, rush) { this.energy -= this.cost(id, rush); this.cds[id] = POWERS[id].cd; }
 }
@@ -118,8 +119,10 @@ export function castPower(W, id, o) {
   if (id === 'gale') { W.gale(dir.x, dir.z, 11.5 * power, POWERS.gale.dur); return { ok: true }; }
   if (id === 'warp') { W.warp(dir.x, dir.z, 0.062 * power, POWERS.warp.dur); return { ok: true }; }
   if (id === 'tempest') { W.tempest(POWERS.tempest.dur); return { ok: true }; }
+  if (id === 'mist') { W.mist(POWERS.mist.dur); return { ok: true }; }
+  if (id === 'undertow') { const s = W.legalSpot(target.x, target.z, WELL.r, avoid); if (!s) return { ok: false }; W.well(s.x, s.z, Math.min(1, power), POWERS.undertow.dur); return { ok: true, x: s.x, z: s.z }; }
   const r = id === 'bunker' ? 5.6 * Math.sqrt(power) : 7 * Math.sqrt(power);
-  const s = W.legalSpot(target.x, target.z, r, avoid); if (!s) return { ok: false };
+  const s = id === 'bunker' ? W.legalSpot(target.x, target.z, r + MIRE, avoid, BLOOM_GAP) : W.legalSpot(target.x, target.z, r, avoid); if (!s) return { ok: false };
   if (id === 'bunker') W.bloom(s.x, s.z, r); else W.overgrow(s.x, s.z, r, avoid);
   return { ok: true, x: s.x, z: s.z };
 }
