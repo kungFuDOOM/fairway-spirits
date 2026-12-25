@@ -20,3 +20,5 @@ export function holeCall({ strokes, par, club, metres = 0, course = false }, rnd
   if (d === 0) return out('PAR!', 1, '#8fe3ff', 'Right on the number');
   return out({ 1: 'BOGEY', 2: 'DOUBLE BOGEY', 3: 'TRIPLE BOGEY' }[d] || `PLUS ${d}`, 0, '#d9c8ff', any(SHRUG[Math.min(3, d)]));
 }
+// The voice line a holeCall() earns: 'hio', 'eagle' (or better), 'birdie' (or any shot worth a cut-in), or null.
+export const holeVoice = (o, strokes) => (strokes === 1 ? 'hio' : o.over <= -2 ? 'eagle' : o.hype > 1 ? 'birdie' : null);

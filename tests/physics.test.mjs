@@ -15,7 +15,7 @@ import { rng } from '../src/util.js';
 import { castPower, planNow, Spirit } from '../src/ai.js';
 import { teeBall, playHole } from '../src/turn.js';
 import { clearWorld, rangeOf, powerFor, landing, solveSpot, touch, gaugeSpeed, strikePass, canStrike } from '../src/aim.js';
-import { holeCall } from '../src/holeout.js';
+import { holeCall, holeVoice } from '../src/holeout.js';
 const args = process.argv.slice(2);
 if (!args.length) {
   const jobs = [['rules'], ...[0, 1, 2, 3, 4, 5].map((k) => ALL.filter((_, i) => i % 6 === k).map((h) => h.id))], res = await Promise.all(jobs.map((j) => new Promise((ok) => execFile(process.execPath, [fileURLToPath(import.meta.url), ...j], { maxBuffer: 1e7 }, (e, out, err) => ok({ e, out, err })))));
@@ -115,6 +115,11 @@ t('hole-out callouts match the score and the shot', () => {
   assert.equal(T(2, 4, 'wedge', 20), 'EAGLE!'); assert.equal(T(3, 5), 'EAGLE!'); assert.equal(T(2, 5, 'driver', 210), 'ALBATROSS!'); assert.equal(T(3, 4, 'iron', 120), 'HOLED OUT!'); assert.equal(T(8, 4), 'PLUS 4');
   const h = [c(5, 4), c(4, 4), c(3, 4), c(2, 4), c(1, 4)].map((o) => o.hype); assert.deepEqual(h, [0, 1, 2, 3, 4]); assert.ok(c(3, 4, 'wedge', 9).hype > c(3, 4).hype); assert.equal(c(4, 4, 'putter', 3, true).sub, 'Hole halved'); assert.equal(c(3, 4, 'putter', 3, true).sub, 'Ren takes the hole');
 });
+t('hole-out voice lines match the score', () => {
+  const v = (strokes, par, club = 'putter', metres = 3) => holeVoice(holeCall({ strokes, par, club, metres }), strokes);
+  for (const par of [3, 4, 5]) assert.equal(v(1, par, 'iron', 150), 'hio'); assert.equal(v(2, 4), 'eagle'); assert.equal(v(2, 5, 'driver', 210), 'eagle'); assert.equal(v(3, 4), 'birdie'); assert.equal(v(4, 4, 'wedge', 12), 'birdie'); for (const s of [4, 5, 7]) assert.equal(v(s, 4), null);
+});
+t('every audio clip is listed and on disk', () => { const src = readFileSync(new URL('../src/audio.js', import.meta.url), 'utf8'), files = [...src.matchAll(/'([\w-]+)': '\.\/audio\/([\w-]+)\.mp3'/g)]; assert.equal(files.length, 17); for (const [, key, file] of files) { assert.equal(key, file); assert.ok(readFileSync(new URL(`../audio/${file}.mp3`, import.meta.url)).length > 1000, file); } });
 t('club carries hold their order', () => assert.ok(CLUBS.driver.carry > CLUBS.iron.carry && CLUBS.iron.carry > CLUBS.wedge.carry));
 t('spirit energy, cooldowns and rush pricing', () => { const s = new Spirit({ start: 100 }); assert.ok(s.cost('bunker', true) > s.cost('bunker')); s.spend('gale'); assert.ok(!s.can('gale')); s.update(POWERS.gale.cd); assert.ok(s.can('gale')); });
 }
