@@ -224,3 +224,29 @@ button:focus-visible{outline:4px solid var(--sun);outline-offset:2px}
 @media (orientation:portrait) and (max-width:820px) and (max-height:740px){.logo{margin-top:1vh}.title{gap:8px}.mode h2{font-size:28px;bottom:42px}.mode p{bottom:7px}}
 @media (orientation:landscape) and (max-height:420px){.mode h2{font-size:28px;bottom:43px}.mode p{bottom:8px}}
 @media (prefers-reduced-motion:reduce){.hype,.hype *,.pop-in{animation:none!important}.call,.cut .who,.kana{animation-timing-function:step-end}.cut:before,.wind.hot svg,.phase.now,.gauge .mk{animation:none}}
+/* ---- powers branch: Spirit Meter, Signature Shot button, Mirage Mist, seven-power bar ---- */
+.pct{position:absolute;inset:0;z-index:1;display:grid;place-items:center end;padding-right:5px;color:#fff;font-size:12px;line-height:1;font-weight:900;-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;font-variant-numeric:tabular-nums}.course .pct{display:none}
+#hud:not(.course) .bar.sm{height:20px;border-radius:10px;--sig:#ff8fc0}#hud:not(.course) .bar.sm.daichi{--sig:#ffa62e}.bar.sm.hana i:last-child{background:linear-gradient(90deg,#b56bff,#ff4f8b 55%,#ffc4dc)}.bar.sm.daichi i:last-child{background:linear-gradient(90deg,#c43a2e,#ff7a2e 55%,#ffd86a)}
+#hud:not(.course) .bar.sm.full{animation:spirit .7s infinite alternate}#hud:not(.course) .bar.sm.armed{animation-duration:.25s}@keyframes spirit{from{box-shadow:0 0 0 1px var(--sig)}to{box-shadow:0 0 0 3px var(--sig),0 0 14px 4px var(--sig)}}
+.sup{white-space:nowrap;background:linear-gradient(90deg,#ffd0e4,#ff6fa8)!important}.sup.quake{background:linear-gradient(90deg,#ffe08a,#ff8a2e)!important}.sup.on{background:linear-gradient(90deg,#ff4f8b,#7a4dff)!important;box-shadow:0 1px 0 var(--ink),0 0 0 3px #fff,0 0 22px 6px #ff8fc0;translate:0 3px}.sup.quake.on{background:linear-gradient(90deg,#e8481f,#a3261b)!important;box-shadow:0 1px 0 var(--ink),0 0 0 3px #fff,0 0 22px 6px #ffa62e}
+/* it glows rather than swells: a steady target that never grows into its neighbours */
+.sup{animation:supglow .5s infinite alternate;--sig:#ff8fc0}.sup.quake{--sig:#ffa62e}.sup.on{animation:none}@keyframes supglow{to{box-shadow:0 4px 0 var(--ink),0 0 16px 4px var(--sig)}}
+.wind.fog{background:#50569e;border-color:#c9cffa}.wind.fog svg{opacity:.45;filter:blur(1.5px)}
+.p-mist{background:linear-gradient(#c3caff,#6a74cf)}.p-undertow{background:linear-gradient(#3fd0c9,#2b3a9c)}
+.powers{grid-template-columns:repeat(7,86px);gap:8px}.powers .p-growth{letter-spacing:-.07em} /* the longest label */
+@media (max-width:1240px){.powers{left:calc(var(--sl) + 262px);right:calc(var(--sr) + 122px);transform:none;grid-template-columns:repeat(7,minmax(0,86px));justify-content:center}}
+@media (orientation:portrait) and (max-width:820px){ /* four over three */
+ .powers{left:var(--sl);right:var(--sr);grid-template-columns:repeat(8,minmax(0,1fr));gap:7px 6px}.powers button{grid-column:span 2;height:60px;padding-bottom:5px;border-width:3px;letter-spacing:-.03em}.powers button:nth-child(5){grid-column:2/span 2}.powers svg{width:28px;height:28px;margin-bottom:1px;translate:12px 0}.powers .c{font-size:13px}
+ .course .me .say{bottom:calc(100% + 162px)}
+ .sup{font-size:18px;padding:7px 8px 5px} /* fits beside Scout on a 375px screen, ON and all */
+ /* both bubbles keep right of the yardage tag, which stands mid-screen */
+ #hud:not(.course) .say{font-size:13px;line-height:1.2;padding:5px 9px}#hud:not(.course) .foe .say{font-size:12px;max-width:min(270px,calc(50vw - 78px - var(--sr)))}#hud:not(.course) .me .say{left:calc(50vw + 62px - var(--sl));max-width:min(270px,calc(50vw - 62px - var(--sr)))}
+}
+@media (orientation:portrait) and (max-width:374px){.sup{font-size:15px;padding:7px 4px 5px}}
+@media (orientation:landscape) and (max-height:540px){.powers{left:calc(var(--sl) + 82px);right:calc(var(--sr) + 100px);grid-template-columns:repeat(7,minmax(0,80px));gap:6px}.powers button{border-width:3px;letter-spacing:-.045em}
+ /* the yardage tag stands mid-screen: the golfer talks left of it, past the map, and the Course right of it, short of the wind */
+ #hud:not(.course) .say{font-size:13px;line-height:1.2;padding:5px 9px}#hud:not(.course) .me .say{left:70px;max-width:calc(50vw - var(--sl) - 134px)}#hud:not(.course) .foe .say{left:calc(50% + 84px);max-width:calc(50vw - var(--sr) - 184px)}
+}
+@media (orientation:landscape) and (max-height:540px) and (max-width:760px){.powers{gap:4px;left:calc(var(--sl) + 78px);right:calc(var(--sr) + 96px)}.powers button{font-size:11px;letter-spacing:-.06em}.powers .p-growth{letter-spacing:-.1em}.powers .k{display:none}#hud:not(.course) .me .say{bottom:calc(100% + 100px)}} /* over Scout */
+.scouting .say{opacity:0} /* in Scout the tag can go anywhere, so the talk waits */
+@media (prefers-reduced-motion:reduce){#hud:not(.course) .bar.sm,.sup{animation:none}}
