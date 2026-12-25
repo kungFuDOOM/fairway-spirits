@@ -9,7 +9,7 @@
     "watch": "esbuild src/main.js --bundle --sourcemap=inline --format=iife --outfile=game.js --watch",
     "serve": "python3 -m http.server 8080",
     "balance": "node tests/balance.mjs",
-    "test": "node tests/physics.test.mjs && node tests/browser.mjs"
+    "test": "node tests/physics.test.mjs && node tests/daily.test.mjs && node tests/browser.mjs"
   },
   "devDependencies": { "esbuild": "^0.28.2", "playwright-core": "^1.66.1", "three": "^0.188.0" }
 }
