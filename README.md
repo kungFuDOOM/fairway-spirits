@@ -97,7 +97,7 @@ The glowing yellow marker on the power bar is the power that reaches your target
 
 Push Ren over par, or empty the composure bar, to take a hole. Par is a halve. Casting during the backswing hurts most.
 
-M mutes. Esc or P pauses (restart hole, restart round, music, how to play).
+M mutes. Esc or P pauses (restart hole, restart round, how to play) and has switches for music, sound effects and voices.
 
 ## Develop
 
@@ -108,7 +108,7 @@ npm test          # physics tests, then full rounds of every length in headless 
 npm run balance   # AI golfer vs idle / random / smart Course
 ```
 
-`node tests/browser.mjs [desktop|portrait|landscape|holes|card|layout|picker|lengths|target|holeout] [golfer|daichi|course]` runs one part of the browser suite. `VIEW=portrait` keeps one screen and `JOBS=4` caps the number of browsers. Screenshots go to `tests/shots/`.
+`node tests/browser.mjs [desktop|portrait|landscape|holes|card|layout|picker|lengths|target|holeout|audio] [golfer|daichi|course]` runs one part of the browser suite. `VIEW=portrait` keeps one screen and `JOBS=4` caps the number of browsers. Screenshots go to `tests/shots/`.
 
 `node tests/gfx.mjs <label> [holes, e.g. 3,8, or all] [desktop|portrait|landscape]` takes matched graphics shots of each hole (tee, scout view, landmarks, green, turf) as `tests/shots/<label>-*.png`, and prints draw calls and triangles. `ONLY=tee,scout` keeps just those shots. Run it before and after an art change to compare.
 
@@ -126,6 +126,7 @@ npm run balance   # AI golfer vs idle / random / smart Course
 | `src/aura.js` | Glows, low mist, light shafts and the rainbow, all in one instanced draw call per hole |
 | `src/props2.js`, `models2.js`, `skies2.js`, `shapes.js`, `paint.js` | The back nine's landmarks and skies, and the shape and paint helpers they share |
 | `src/character.js`, `portraits.js`, `lines.js` | 3D golfers, SVG portraits, cast list and dialogue |
-| `src/game.js`, `ui.js`, `audio.js` | Turn flow and cameras, HUD and screens, synthesised sound |
+| `src/game.js`, `ui.js` | Turn flow and cameras, HUD and screens |
+| `src/audio.js`, `sfx.js`, `voice.js` | Sound engine and score, effects and each hole's ambience, golfer voice lines. Clips live in `audio/`; every one has a synthesised stand-in |
 
 Fonts: Bangers and M PLUS Rounded 1c (SIL Open Font License). Renderer: three.js (MIT).

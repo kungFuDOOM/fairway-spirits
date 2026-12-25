@@ -7,7 +7,7 @@ import { DT, CLUBS, CLUB_IDS, SURF, makeBall, launch, step, simulate } from './p
 import { planShot, humanise, Spirit, castPower, harmDir, puttRange } from './ai.js';
 import { clearWorld, landing, rangeOf, powerFor, solveSpot, touch, gaugeSpeed, strikePass, canStrike } from './aim.js';
 import { teeBall, judge, pinDist, CAST_RATTLE, TIMING_BONUS } from './turn.js';
-import { holeCall } from './holeout.js';
+import { holeCall, holeVoice } from './holeout.js';
 import { HoleScene, Ribbon } from './scene.js';
 import { Golfer } from './character.js';
 import { Particles } from './particles.js';
@@ -65,7 +65,7 @@ export class Game {
   }
   input(cv) {
     // One finger owns the canvas from touch-down to lift. `d` is that gesture; `dead` means it no longer steers anything.
-    let d = null; const SLOP = 8, wake = () => audio.unlock(); for (const ev of ['pointerdown', 'pointerup', 'keydown']) addEventListener(ev, wake, true); // touch only counts as a user gesture on lift
+    let d = null; const SLOP = 8, wake = () => audio.unlock(); for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'keydown', 'click']) addEventListener(ev, wake, { capture: true, passive: true }); // touch only counts as a user gesture on lift
     const aiming = () => this.playing && !this.paused && this.mode === 'golfer' && this.phase === 'aim' && !this.g.phase;
     const slide = (dx, dy) => { // without Scout: sideways aims; a deliberate push up or down changes the distance
       this.aim += dx * (this.club === 'putter' ? 0.0011 : 0.0019) * (d.touch ? 1.25 : 1); d.dy += dy; if (d.far) this.moreRange(-dy / (this.H2 * 0.7)); else if (Math.abs(d.dy) > 22) d.far = true; this.dirty = true;
@@ -162,6 +162,8 @@ export class Game {
   }
   // The nine you last chose is remembered, even while another length is picked.
   pickRound(len, back) { if (this.state !== 'title') return; audio.unlock(); audio.play('tap'); this.round = makeRound(len, back); store.set('fs-holes', this.round.len); if (len === 9) store.set('fs-back', this.round.back); this.ui.round(this.round, this.best[this.round.id]); }
+  // The golfer on the tee speaks up: Ren when you are the Course, otherwise your own.
+  voice(kind) { if (kind) audio.say(this.mode === 'course' ? 'ren' : this.hero, kind); }
   // Only golfers written as talkers use the player's speech bubble.
   talk(k, d = 2) { const l = LINES[this.hero][k]; if (this.mode === 'golfer' && CAST[this.hero].talks && l) this.ui.say('me', pick(l), d); }
   begin(mode) {
@@ -176,7 +178,7 @@ export class Game {
     }
     this.finalResult();
   }
-  pause() { this.letGo(); this.paused = true; this.canResume = true; this.keys = {}; this.nud = 0; const show = () => { this.ui.pause({ card: this.ui.card(this.round, this.rec, this.mode, this.ri), music: audio.music, hero: this.mode === 'golfer' && this.hero }); this.ui.bind({ resume: () => this.resume(), how: () => { this.canResume = false; this.ui.how(this.mode, () => { this.canResume = true; show(); }, 'Back'); }, music: () => { audio.setMusic(!audio.music); show(); }, hole: () => { this.rec.length = this.ri; this.run(this.mode, this.ri, true); }, restart: () => this.run(this.mode, 0), title: () => this.toTitle() }); }; show(); }
+  pause() { this.letGo(); this.paused = true; this.canResume = true; this.keys = {}; this.nud = 0; const show = () => { this.ui.pause({ card: this.ui.card(this.round, this.rec, this.mode, this.ri), music: audio.music, sfx: audio.sfx, voice: audio.voice, hero: this.mode === 'golfer' && this.hero }); this.ui.bind({ resume: () => this.resume(), how: () => { this.canResume = false; this.ui.how(this.mode, () => { this.canResume = true; show(); }, 'Back'); }, music: (b) => { audio.setMusic(!audio.music); this.ui.toggle(b, audio.music); }, sfx: (b) => { audio.setSfx(!audio.sfx); audio.play('tap'); this.ui.toggle(b, audio.sfx); }, voice: (b) => { audio.setVoice(!audio.voice); this.ui.toggle(b, audio.voice); this.voice(audio.voice && 'birdie'); }, hole: () => { this.rec.length = this.ri; this.run(this.mode, this.ri, true); }, restart: () => this.run(this.mode, 0), title: () => this.toTitle() }); }; show(); }
   resume() { this.paused = false; this.ui.closeScreen(); }
 
   placeGolfer(g, aim) { const b = this.ball, T = this.W.T, z = g.ballZ(), x = b.x - Math.cos(aim) * z, zz = b.z - Math.sin(aim) * z; const q = { x: 0, z: 0 }; T.grad(x, zz, q); g.place(x, T.height(x, zz), zz, aim, V(-q.x, 1, -q.z).normalize()); }
@@ -271,13 +273,13 @@ export class Game {
     sp.spend(id, false); this.moods(null, 'power'); this.ui.say('foe', pick(LINES.spirit[id]), 2.4); let pw = D.cPow * tn.power;
     if (when === 'fly') { this.scale = 0.55; const hit = await this.counterWindow(0.95); this.scale = 1; if (tk !== this.token || (this.phase !== 'fly' && !hit)) return; if (hit) { pw *= 0.3; this.stat.counters++; this.gain(14); this.ui.call('COUNTER!', { c: '#5ff4ff', d: 0.9, sub: pick(LINES[this.hero].counter) }); audio.play('perfect'); this.moods('happy', 'shock'); this.ui.say('foe', pick(LINES.spirit.countered)); if (id === 'bunker') { this.trauma = 0.3; return; } } else this.moods('shock', 'smug'); if (this.phase !== 'fly') return; }
     else { this.HS.decal(1, tgt.x, tgt.z, 6, CPOWER[id], id === 'bunker' || id === 'growth' ? 1 : 0, 1); await this.wait(0.8); this.HS.noDecal(1); if (tk !== this.token || (this.phase !== 'aim' && (id === 'bunker' || id === 'growth'))) return; this.moods('shock', 'smug'); }
-    const r = castPower(W, id, { target: tgt, dir, avoid: b, power: pw }); if (r.ok) { this.castFx(id, r); this.talk(id); } this.dirty = true; if (when === 'aim') { await this.wait(1.4); if (tk === this.token && this.phase === 'aim') this.moods('focus', 'calm'); }
+    const r = castPower(W, id, { target: tgt, dir, avoid: b, power: pw }); if (r.ok) { this.castFx(id, r); this.talk(id); if (pw >= D.cPow * tn.power) this.voice('hazard'); /* not when countered */ } this.dirty = true; if (when === 'aim') { await this.wait(1.4); if (tk === this.token && this.phase === 'aim') this.moods('focus', 'calm'); }
   }
   counterWindow(s) { return new Promise((ok) => { this.counterT = 0; this.ui.counter(true); const tk = this.token; let settled = false; const end = (v) => { if (settled) return; settled = true; this.counterCb = null; this.ui.counter(false); ok(v); }; this.counterCb = () => end(true); audio.play('lock'); this.wait(s * this.scale).then(() => tk === this.token && end(false)); }); }
   tapCounter() { if (this.counterCb) this.counterCb(); }
 
   castFx(id, r) {
-    const c = CPOWER[id]; this.ui.call(POWERS[id].name.toUpperCase() + '!', { c: '#fff', d: 1.1, low: this.mode === 'course' }); this.ui.kana(KANA[id], 8 + Math.random() * 14, 30 + Math.random() * 14, c); this.trauma = Math.min(1, this.trauma + 0.42);
+    const c = CPOWER[id]; audio.cast(id); this.ui.call(POWERS[id].name.toUpperCase() + '!', { c: '#fff', d: 1.1, low: this.mode === 'course' }); this.ui.kana(KANA[id], 8 + Math.random() * 14, 30 + Math.random() * 14, c); this.trauma = Math.min(1, this.trauma + 0.42);
     if (id === 'gale') { audio.play('gale'); const g = this.W.gust; for (let i = 0; i < 40; i++) { const b = this.cam.position; this.P.add({ x: b.x + (Math.random() - 0.5) * 30, y: b.y + Math.random() * 6 - 3, z: b.z + (Math.random() - 0.5) * 30, vx: g.x * 1.6, vz: g.z * 1.6, vy: Math.random() * 2 - 1, g: 0, drag: 0.2, size: 0.12, life: 1.6, shape: 'petal', color: ['#fff', '#ffc4dc', '#c9f29a'][i % 3], spin: 7 }); } }
     if (id === 'bunker') { audio.play('bloom'); this.P.sand(r.x, this.W.T.height(r.x, r.z), r.z, 2.2); }
     if (id === 'growth') { audio.play('grow'); this.P.petals(r.x, this.W.T.height(r.x, r.z) + 2, r.z, 60); }
@@ -291,7 +293,7 @@ export class Game {
   playerCast(id) {
     if (this.mode !== 'course') return; const W = this.W; if (!this.canCast(id)) { audio.play('deny'); if (this.sp.cds[id] > 0) return this.ui.toast(`${POWERS[id].name} recharging: ${Math.ceil(this.sp.cds[id])}s`); if (id === 'warp' && !this.warpOk()) return this.ui.toast('Green Warp needs the ball near the green'); if (this.sp.energy < this.sp.cost(id, this.phase === 'fly')) return this.ui.toast('Not enough Spirit'); return; }
     const tgt = this.ret || this.ball, dir = this.flowDir || { x: 1, z: 0 }, r = castPower(W, id, { target: tgt, dir, avoid: this.ball }); if (!r.ok) { audio.play('deny'); return this.ui.toast('Nothing can grow there'); }
-    const sw = this.phase === 'swing', air = this.phase === 'fly'; this.sp.spend(id, air); this.stat.casts++; this.castFx(id, r); if (sw) { this.rattle += 0.75; this.stat.timed++; this.ui.toast('Perfect timing! Composure damage up'); audio.play('perfect'); }
+    const sw = this.phase === 'swing', air = this.phase === 'fly'; this.sp.spend(id, air); this.stat.casts++; this.castFx(id, r); this.voice('hazard'); if (sw) { this.rattle += 0.75; this.stat.timed++; this.ui.toast('Perfect timing! Composure damage up'); audio.play('perfect'); }
     this.hurt(CAST_RATTLE[id] * (sw ? TIMING_BONUS : air ? 0.6 : 1)); this.moods('shock', 'power'); this.ui.say('foe', pick(LINES.ren[id]), 2); this.ui.say('me', pick(LINES.spirit[id]), 1.8); if (this.phase === 'ready' || this.phase === 'read') { this.me.react('shiver'); this.wait(0.8).then(() => { if (this.phase === 'ready') { this.me.react(null); this.moods('focus', 'smug'); } }); }
   }
   hurt(n) { const o = this.comp; this.comp = clamp(this.comp - n, 0, 100); const r = this.ui.q('.foe').getBoundingClientRect(); if (Math.abs(n) >= 1) this.ui.pts(`${n > 0 ? '-' : '+'}${Math.abs(Math.round(n))}`, r.right - 62, r.top + 2, n > 0 ? '#ff6b86' : '#5ff0b0'); if (o >= 35 && this.comp < 35 && this.comp > 0) this.ui.say('foe', pick(LINES.ren.low), 2.4); }
@@ -313,14 +315,14 @@ export class Game {
     const shot = humanise(W, b, plan, this.comp, this.rattle, D.skill * this.tn.skill); const spirit = this.comp > 88 && plan.shot.club === 'driver' && this.rattle === 0 && shot.quality > 0.8; if (spirit) { this.ui.cut({ who: 'ren', mood: 'power', text: 'AZURE DRIVE!', sub: 'Unrattled and dangerous', bg: '#1794d8', right: true, d: 1.3 }); audio.play('spirit'); await this.wait(1.1); }
     await this.strike(shot, { perfect: shot.quality > 0.85, good: shot.quality > 0.5, spirit, err: 0, ai: true }); if (tk !== this.token) return; this.phT = 'Ball in play: last chance'; await this.fly(); if (tk !== this.token) return; await this.after(plan);
   }
-  async breakdown() { this.phase = 'over'; this.stat.broke = 1; this.moods('broken', 'happy'); this.me.pose.swing = 0; this.me.react('sad'); this.rig = this.rigFace(); this.arc.set([]); this.ui.crack(); audio.play('break'); this.trauma = 0.9; await this.wait(0.35); this.ui.cut({ who: 'ren', mood: 'broken', text: 'COMPOSURE BREAK!', sub: pick(LINES.ren.broke), bg: '#7a4dff', d: 2 }); audio.play('win'); await this.wait(2.3); this.over = 2; }
+  async breakdown() { this.phase = 'over'; this.stat.broke = 1; this.moods('broken', 'happy'); this.me.pose.swing = 0; this.me.react('sad'); this.rig = this.rigFace(); this.arc.set([]); this.ui.crack(); audio.play('break'); this.trauma = 0.9; await this.wait(0.35); this.ui.cut({ who: 'ren', mood: 'broken', text: 'COMPOSURE BREAK!', sub: pick(LINES.ren.broke), bg: '#7a4dff', d: 2 }); this.voice('hazard'); audio.play('win'); await this.wait(2.3); this.over = 2; }
 
   // ================= SHARED SHOT =================
   async strike(shot, o) {
     const sc = o.ai ? '#ff4f8b' : CAST[this.hero].col, call = o.ai ? null : LINES[this.hero].calls;
     const g = this.me, putt = shot.club === 'putter', top = g.pose.swing, b = this.ball; this.shotFrom = { x: b.x, y: b.y, z: b.z }; if (!putt) audio.play('whoosh'); let t = 0; const down = putt ? 0.3 : 0.15; let l = this.t; while (t < down) { await this.frame(); t += this.t - l; l = this.t; const k = clamp(t / down); g.pose.swing = top * (1 - k * k); }
     g.pose.swing = 0; g.update(0); launch(b, this.W, shot); this.strokes++; this.arc.set([]); this.HS.noDecal(0); this.HS.noDecal(1); this.tr = []; this.phase = 'fly'; this.acc = 0; this.shot = shot; this.fin = putt ? clamp(shot.power + 0.25, 0.3, 1) : clamp(shot.power + 0.12, 0.35, 1); this.finT = 0; this.trail.mat.uniforms.uCol2.value.set(o.spirit ? sc : o.perfect ? '#ffd83d' : '#5ff4ff'); this.trail.mat.uniforms.uW.value = o.spirit ? 13 : 8;
-    const y = b.y + 0.05; if (putt) { audio.play('putt'); this.P.dust(b.x, y, b.z, 0.4); } else { const k = shot.power * (o.spirit ? 1.4 : 1); audio.play('hit', 0.6 + 0.4 * k); if (o.spirit) audio.play('spirit'); this.P.impact(b.x, y, b.z, o.spirit ? sc : '#ffd83d', 0.6 + k * 0.6); this.P.dust(b.x, y, b.z, 1.2); this.hitStop(o.spirit ? 0.16 : o.perfect ? 0.11 : 0.06); this.trauma = Math.min(1, 0.25 + k * 0.4); this.ui.flash(); this.ui.kana(KANA.hit, 60 + Math.random() * 14, 26, '#ffd83d'); this.lineK = 1; this.lineGoal = shot.power > 0.8 ? 0.5 : 0.15; }
+    const y = b.y + 0.05; if (putt) { audio.play('putt'); this.P.dust(b.x, y, b.z, 0.4); } else { const k = shot.power * (o.spirit ? 1.4 : 1); audio.strike(shot.club, 0.6 + 0.4 * k, o.spirit); if (o.spirit) { audio.play('spirit'); if (o.good) this.voice('birdie'); } this.P.impact(b.x, y, b.z, o.spirit ? sc : '#ffd83d', 0.6 + k * 0.6); this.P.dust(b.x, y, b.z, 1.2); this.hitStop(o.spirit ? 0.16 : o.perfect ? 0.11 : 0.06); this.trauma = Math.min(1, 0.25 + k * 0.4); this.ui.flash(); this.ui.kana(KANA.hit, 60 + Math.random() * 14, 26, '#ffd83d'); this.lineK = 1; this.lineGoal = shot.power > 0.8 ? 0.5 : 0.15; }
     if (o.ai) { if (o.spirit || (o.good && !putt)) this.ui.call(o.perfect ? 'CLEAN HIT!' : 'SOLID!', { c: '#9fe8ff', d: 0.95 }); else if (!putt) this.ui.call('SHAKY!', { c: '#ff8fb0', d: 0.95 }); }
     else if (o.perfect) { this.ui.call(putt ? call.pure : o.spirit ? CAST[this.hero].drive + '!' : call.perfect, { c: '#ffd83d', d: 1.05 }); audio.play('perfect'); } else if (o.good) this.ui.call(putt ? call.roll : call.good, { d: 1 }); else this.ui.call(o.err > 0 ? 'HOOK!' : 'SLICE!', { c: '#ff8fb0', d: 1 });
     if (!o.ai && !putt) this.talk(o.perfect ? 'perfect' : o.good ? 'good' : 'bad', 1.6);
@@ -329,9 +331,9 @@ export class Game {
   hitStop(s) { this.stop = Math.max(this.stop, s); }
   async fly() { await this.until(() => this.ball.mode === 'done'); this.lineGoal = 0; this.scale = 1; }
   ballEvent(t, d) {
-    const b = this.ball, y = b.y; if (t === 'bounce') { if (d.surf === 'sand') { audio.play('sand'); this.P.sand(b.x, y, b.z, 1.2); this.ui.kana(KANA.sand, 58, 36, '#ffd978'); this.trauma = Math.min(1, this.trauma + 0.35); } else if (d.imp > 1.2) { audio.play('bounce', clamp(d.imp / 14, 0.2, 1)); this.P.dust(b.x, y, b.z, clamp(d.imp / 14, 0.3, 1.4)); } if (d.first) this.lineGoal = 0; }
+    const b = this.ball, y = b.y; if (t === 'bounce') { if (d.surf === 'sand') { audio.play('sand'); this.P.sand(b.x, y, b.z, 1.2); this.ui.kana(KANA.sand, 58, 36, '#ffd978'); this.trauma = Math.min(1, this.trauma + 0.35); } else if (d.imp > 1.2) { audio.play('bounce', clamp(d.imp / 14, 0.2, 1), d.surf); this.P.dust(b.x, y, b.z, clamp(d.imp / 14, 0.3, 1.4)); } if (d.first) this.lineGoal = 0; }
     else if (t === 'splash') { const q = this.W.hole.peril; audio.play(q?.snd || 'splash'); audio.play('gasp'); this.P.splash(b.x, this.W.T.level, b.z, q?.drops); this.HS.ripple(b.x, b.z); this.ui.kana(q?.kana || KANA.splash, 58, 34, q?.col || '#8fe3ff'); this.trauma = 0.5; }
-    else if (t === 'tree') { audio.play('tree'); this.P.petals(b.x, y, b.z, 30, this.th.leaf); this.ui.kana(KANA.tree, 60, 34, '#ff9cc6'); this.trauma = Math.min(1, this.trauma + 0.3); }
+    else if (t === 'tree') { audio.play('tree', 1, d.trunk); this.P.petals(b.x, y, b.z, 30, this.th.leaf); this.ui.kana(KANA.tree, 60, 34, '#ff9cc6'); this.trauma = Math.min(1, this.trauma + 0.3); }
     else if (t === 'pin') { audio.play('pin'); this.P.impact(b.x, y, b.z, '#ffd83d', 0.7); this.ui.call('PIN SEEKER!', { c: '#ffd83d', d: 1 }); this.hitStop(0.08); } else if (t === 'lip') { audio.play('lip'); audio.play('gasp'); this.ui.call('LIP OUT!', { c: '#ff8fb0', d: 1 }); }
     else if (t === 'cup') this.holeOut();
   }
@@ -355,7 +357,7 @@ export class Game {
     this.HS.burst(k, o.c); this.P.jackpot(p.x, y + 0.12, p.z, k, o.c); if (k && !soft) { this.ui.flash(); this.lineK = 1; this.lineGoal = 0.2 + k * 0.13; this.trauma = 0.25 + k * 0.1; }
     this.ui.hype(o, D); audio.fanfare(k); if (k) audio.play('cheer', 0.4 + k * 0.17); else audio.play('gasp');
     await this.wait(k ? 0.6 : 0.45); this.lineGoal = k > 2 ? 0.3 : 0;
-    if (k > 1) this.ui.cut({ who, mood: k > 2 ? 'power' : 'happy', text: pick(say.cup), sub: CAST[who]?.short || 'Ren', bg: CAST[who]?.col || '#1794d8', right: course, low: 1, d: D - 0.7 }); else this.ui.pop({ who, mood: d > 0 ? 'sad' : 'happy', text: pick(d > 0 ? say.over : say.par), bg: CAST[who]?.col || '#1794d8' }, D - 0.5);
+    this.voice(holeVoice(o, this.strokes)); if (k > 1) this.ui.cut({ who, mood: k > 2 ? 'power' : 'happy', text: pick(say.cup), sub: CAST[who]?.short || 'Ren', bg: CAST[who]?.col || '#1794d8', right: course, low: 1, d: D - 0.7 }); else this.ui.pop({ who, mood: d > 0 ? 'sad' : 'happy', text: pick(d > 0 ? say.over : say.par), bg: CAST[who]?.col || '#1794d8' }, D - 0.5);
     if (k > 2) { await this.wait(0.55); this.P.jackpot(p.x, y + 0.12, p.z, k - 2, '#fff3b0'); if (k > 3) { await this.wait(0.8); this.HS.burst(2, o.c); this.P.jackpot(p.x, y + 0.12, p.z, 3, o.c); } }
     await this.wait(D - 0.5 - (k > 2 ? 0.55 : 0) - (k > 3 ? 0.8 : 0)); this.lineGoal = 0;
   }
@@ -364,7 +366,7 @@ export class Game {
     if (course) { this.hurt(-j.d); this.phT = ''; }
     if (j.tag === 'cup') return this.celebrate();
     const pen = j.tag === 'water' || j.tag === 'ob', good = j.d > 0; const Q = h.peril, T = { water: [Q?.call || 'SPLASH!', Q?.col || '#8fe3ff', '+1 penalty'], ob: ['OUT OF BOUNDS', '#ff8fb0', '+1 penalty'], sand: ['BUNKERED!', '#ffd978'], jungle: ['SWALLOWED!', '#ff9cc6'], tree: ['TIMBER!', '#ff9cc6'], pin: ['PINPOINT!', '#ffd83d', feet(d1) + ' ft to the pin'], green: ['ON THE GREEN!', '#9bffb8'], fairway: [`${yards(dist)} YARDS!`, '#fff', 'Fairway'], rough: ['IN THE ROUGH', '#c9f29a'], short: ['SHORT...', '#fff'], missputt: ['MISSED!', '#ff8fb0', feet(d1) + ' ft left'], lipout: ['SO CLOSE!', '#ff8fb0'] }[j.tag];
-    this.ui.call(T[0], { c: T[1], sub: T[2], d: 1.5 }); this.moods(good ? 'happy' : pen ? 'shock' : 'sad', good ? (course ? 'angry' : 'calm') : 'happy'); this.me.react(good ? 'cheer' : 'sad'); if (good) audio.play('cheer', 0.55); else if (!pen) audio.play('gasp'); if (course) { if (good) this.ui.say('foe', pick(LINES.ren.good)); else { this.ui.say('foe', pick(LINES.ren.bad)); this.ui.say('me', pick(LINES.spirit.bad)); } } else { this.ui.say('foe', pick(good ? LINES.spirit.good : LINES.spirit.bad)); this.talk(good ? 'land' : 'miss'); this.gain({ pin: 22, green: 14, fairway: 10 }[j.tag] || 4); }
+    if (['water', 'ob', 'sand', 'jungle'].includes(j.tag)) this.voice('hazard'); this.ui.call(T[0], { c: T[1], sub: T[2], d: 1.5 }); this.moods(good ? 'happy' : pen ? 'shock' : 'sad', good ? (course ? 'angry' : 'calm') : 'happy'); this.me.react(good ? 'cheer' : 'sad'); if (good) audio.play('cheer', 0.55); else if (!pen) audio.play('gasp'); if (course) { if (good) this.ui.say('foe', pick(LINES.ren.good)); else { this.ui.say('foe', pick(LINES.ren.bad)); this.ui.say('me', pick(LINES.spirit.bad)); } } else { this.ui.say('foe', pick(good ? LINES.spirit.good : LINES.spirit.bad)); this.talk(good ? 'land' : 'miss'); this.gain({ pin: 22, green: 14, fairway: 10 }[j.tag] || 4); }
     await this.wait(1.7);
     if (pen) { this.strokes++; this.stat.penal++; this.ball = makeBall(f.x, W.T.height(f.x, f.z), f.z); } else { this.ball = makeBall(b.x, W.T.height(b.x, b.z), b.z); }
     if (course && this.comp <= 0) return this.breakdown(); if (!course && this.strokes >= h.par + 4) { this.over = 4; this.ui.call('PICK UP', { c: '#ff8fb0', d: 1.5, sub: 'The Course keeps this one' }); audio.play('lose'); await this.wait(1.6); }
