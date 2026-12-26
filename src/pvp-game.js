@@ -136,7 +136,7 @@ export class Duel {
     const at = g.ret || g.ball, dir = g.flowDir || { x: 1, z: 0 }, r = castPower(W, id, { target: at, dir, avoid: g.ball }); if (!r.ok) return no(id === 'undertow' ? 'Undertow finds no room there' : 'Nothing can grow there');
     g.sp.spend(id, false); g.stat.casts++; this.m.do('cast'); this.prep(); this.castShow(id, r); const { x, z } = r.x == null ? at : r; if (this.online) this.room?.send('cast', { id, x, z, dx: dir.x, dz: dir.z, energy: g.sp.energy });
   }
-  castShow(id, r) { const g = this.g; g.castFx(id, r); audio.say(g.hero, 'hazard'); const say = LINES.spirit[id]; if (say) g.ui.say(g.mode === 'course' ? 'me' : 'foe', pick(say), 1.8); if (g.mode === 'golfer') { g.moods('shock', 'power'); g.talk(id); } g.me.react('shiver'); const id2 = (this.shiver = {}); g.wait(0.8).then(() => { if (this.shiver === id2 && g.me.pose.react === 'shiver') g.me.react(null); }); }
+  castShow(id, r) { const g = this.g, speak = g.retort(); g.castFx(id, r); if (speak) audio.say(g.hero, 'hazard'); const say = LINES.spirit[id]; if (say) g.ui.say(g.mode === 'course' ? 'me' : 'foe', pick(say), 1.8); if (g.mode === 'golfer') { g.moods('shock', 'power'); if (speak) g.talk(id); } g.me.react('shiver'); const id2 = (this.shiver = {}); g.wait(0.8).then(() => { if (this.shiver === id2 && g.me.pose.react === 'shiver') g.me.react(null); }); }
 
   // ---- the Course, on the other device ----
   async watchCourse() {

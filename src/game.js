@@ -175,6 +175,8 @@ export class Game {
   pickRound(len, back) { if (this.state !== 'title') return; audio.unlock(); audio.play('tap'); this.round = makeRound(len, back); store.set('fs-holes', this.round.len); if (len === 9) store.set('fs-back', this.round.back); this.ui.round(this.round, this.best[this.round.id]); }
   // The golfer on the tee speaks up: Ren when you are the Course, otherwise your own.
   voice(kind) { if (kind) audio.say(this.mode === 'course' ? 'ren' : this.hero, kind); }
+  // A golfer answers the Course player's meddling once per shot, bubble and voice together, however much is cast before or during it. True the first time.
+  retort() { const first = !this.retorted; this.retorted = true; return first; }
   // Only golfers written as talkers use the player's speech bubble.
   talk(k, d = 2) { const l = LINES[this.hero][k]; if (this.mode === 'golfer' && CAST[this.hero].talks && l) this.ui.say('me', pick(l), d); }
   begin(mode) {
@@ -203,7 +205,7 @@ export class Game {
     this.rig = (dt) => { ft = Math.min(1, ft + dt / dur); const e = easeInOut(ft), a = cv.getPointAt(e), hh = Math.max(W.T.height(a.x, a.z), W.T.level), up = lerp(15, 3, smooth(0.55, 1, e)) + (h.id === 'cliff' ? Math.sin(e * 3.14) * 16 : 0); const o = { p: V(a.x + 13 * (1 - e), hh + up, a.z + 7 * smooth(0.8, 1, e)), l: V(lerp(h.pin[0], 0, smooth(0.72, 1, e)), lerp(W.T.height(W.T.pin.x, W.T.pin.z) + 2, W.T.teeH + 1, smooth(0.72, 1, e)), lerp(-h.pin[1], -40, smooth(0.72, 1, e))), f: 52, k: first ? 99 : 5 }; first = false; return o; };
     this.ui.holeIntro(this.round.from + this.ri, h, this.round.from + this.round.len); audio.play('whoosh'); await this.wait(0.3); this.skip = false; await this.until(() => ft >= 1); this.ui.show(true);
     this.ui.say(this.mode === 'golfer' ? 'foe' : 'me', pick(LINES.spirit.greet[this.form]), 3); if (this.mode === 'golfer' && CAST[this.hero].talks) this.ui.say('me', pick(LINES[this.hero].greet[this.form]), 3);
-    while (this.over == null) await (this.mode === 'golfer' ? this.golferTurn() : this.renTurn());
+    while (this.over == null) { this.retorted = false; await (this.mode === 'golfer' ? this.golferTurn() : this.renTurn()); } // one stroke each time round, two-player matches included
     this.ui.show(false);
   }
   names() { if (this.mode === 'golfer') { this.ui.who('foe', 'Shibahime', this.W.hole.spirit.title); this.ui.who('me', CAST[this.hero].short, 'Spirit'); } else { this.ui.who('foe', 'Ren Aokaze', 'Composure'); this.ui.who('me', 'Shibahime', 'Spirit'); } }
@@ -310,10 +312,10 @@ export class Game {
   playerCast(id) {
     if (this.mode !== 'course') return; const W = this.W; if (!this.canCast(id)) { audio.play('deny'); if (this.sp.cds[id] > 0) return this.ui.toast(`${POWERS[id].name} recharging: ${Math.ceil(this.sp.cds[id])}s`); if (id === 'warp' && !this.warpOk()) return this.ui.toast('Green Warp needs the ball near the green'); if (this.blocked(id)) return this.ui.toast(this.blocked(id)); if (this.sp.energy < this.sp.cost(id, this.phase === 'fly')) return this.ui.toast('Not enough Spirit'); return; }
     const tgt = this.ret || this.ball, dir = this.flowDir || { x: 1, z: 0 }, r = castPower(W, id, { target: tgt, dir, avoid: this.ball }); if (!r.ok) { audio.play('deny'); return this.ui.toast(id === 'undertow' ? 'Undertow finds no room there' : 'Nothing can grow there'); }
-    const sw = this.phase === 'swing', air = this.phase === 'fly'; this.sp.spend(id, air); this.stat.casts++; this.castFx(id, r); this.voice('hazard'); if (sw) { this.rattle += 0.75; this.stat.timed++; this.ui.toast('Perfect timing! Composure damage up'); audio.play('perfect'); }
-    this.hurt(CAST_RATTLE[id] * (sw ? TIMING_BONUS : air ? 0.6 : 1)); this.moods('shock', 'power'); this.ui.say('foe', pick(LINES.ren[id]), 2); this.ui.say('me', pick(LINES.spirit[id]), 1.8); if (this.phase === 'ready' || this.phase === 'read') { this.me.react('shiver'); this.wait(0.8).then(() => { if (this.phase === 'ready') { this.me.react(null); this.moods('focus', 'smug'); } }); }
+    const sw = this.phase === 'swing', air = this.phase === 'fly', speak = this.retort(); this.sp.spend(id, air); this.stat.casts++; this.castFx(id, r); if (speak) this.voice('hazard'); if (sw) { this.rattle += 0.75; this.stat.timed++; this.ui.toast('Perfect timing! Composure damage up'); audio.play('perfect'); }
+    this.hurt(CAST_RATTLE[id] * (sw ? TIMING_BONUS : air ? 0.6 : 1), true); this.moods('shock', 'power'); if (speak) this.ui.say('foe', pick(LINES.ren[id]), 2); this.ui.say('me', pick(LINES.spirit[id]), 1.8); if (this.phase === 'ready' || this.phase === 'read') { this.me.react('shiver'); this.wait(0.8).then(() => { if (this.phase === 'ready') { this.me.react(null); this.moods('focus', 'smug'); } }); }
   }
-  hurt(n) { const o = this.comp; this.comp = clamp(this.comp - n, 0, 100); const r = this.ui.q('.foe').getBoundingClientRect(); if (Math.abs(n) >= 1) this.ui.pts(`${n > 0 ? '-' : '+'}${Math.abs(Math.round(n))}`, r.right - 62, r.top + 2, n > 0 ? '#ff6b86' : '#5ff0b0'); if (o >= 35 && this.comp < 35 && this.comp > 0) this.ui.say('foe', pick(LINES.ren.low), 2.4); }
+  hurt(n, quiet) { const o = this.comp; this.comp = clamp(this.comp - n, 0, 100); const r = this.ui.q('.foe').getBoundingClientRect(); if (Math.abs(n) >= 1) this.ui.pts(`${n > 0 ? '-' : '+'}${Math.abs(Math.round(n))}`, r.right - 62, r.top + 2, n > 0 ? '#ff6b86' : '#5ff0b0'); if (!quiet && o >= 35 && this.comp < 35 && this.comp > 0) this.ui.say('foe', pick(LINES.ren.low), 2.4); }
   async renTurn() {
     const W = this.W, D = DIFF[this.diff], b = this.ball, h = W.hole, tk = this.token; b.mode = 'rest';
     if (this.strokes >= h.par) { this.over = 1; this.ui.call('OVER PAR!', { c: '#ffd83d', d: 1.7, sub: 'The hole is yours' }); audio.play('win'); audio.play('cheer', 0.6); this.moods('sad', 'happy'); this.me.react('sad'); await this.wait(1.8); return; }
@@ -324,7 +326,7 @@ export class Game {
     const total = D.ready * this.tn.ready * (plan.shot.club === 'putter' ? 0.75 : 1); let left = total, ver = W.version, re = 0, react = -1; let last = this.t; const rnd = this.luck('replan');
     while (left > 0) { await this.frame(); const dt = this.t - last; last = this.t; left -= dt; this.phV = left / total; this.phT = `Ren takes aim: ${CLUBS[plan.shot.club].name}`; if (total - left > 0.7 && this.me.pose.react === 'point') this.me.react(null); if (this.comp <= 0) break;
       if (W.version !== ver) { ver = W.version; if (re < (this.diff > 1 ? 2 : 1) && left > 0.5 && rnd() < D.replan * (0.4 + (this.comp / 100) * 0.6)) react = 1.15; }
-      if (react > 0 && (react -= dt) <= 0) { react = -1; re++; const p = await this.think(); if (tk !== this.token) return; adopt(p); ver = W.version; left = Math.max(left, 2.1); last = this.t; this.ui.say('foe', pick(LINES.ren.replan), 2); } }
+      if (react > 0 && (react -= dt) <= 0) { react = -1; re++; const p = await this.think(); if (tk !== this.token) return; adopt(p); ver = W.version; left = Math.max(left, 2.1); last = this.t; if (this.retort()) this.ui.say('foe', pick(LINES.ren.replan), 2); } }
     if (this.comp <= 0) return this.breakdown();
     // backswing: the strike window
     this.me.react(null); this.phase = 'swing'; this.view = 0; this.phT = 'STRIKE NOW!'; this.arc.mat.uniforms.uA.value = 0.55; const putt = plan.shot.club === 'putter', bs = putt ? 1.25 : 1.45, s0 = this.t; this.rig = this.rigSwing(); this.lineGoal = 0.35; audio.play('whoosh'); while (this.t - s0 < bs) { await this.frame(); const k = (this.t - s0) / bs; this.phV = 1 - k; this.me.pose.swing = -easeOut(clamp(k * 1.25)) * (putt ? clamp(plan.shot.power + 0.25, 0.3, 1) : clamp(plan.shot.power + 0.15)); }
