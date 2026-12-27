@@ -118,6 +118,7 @@ class Audio {
   strike(club, v = 1, spirit = false) { if (this.ctx && this.sfx) strike(this, club, v, spirit); }
   cast(id) { if (this.ctx && this.sfx) cast(this, id); }
   fanfare(k) { if (this.ctx && this.sfx) fanfare(this, k); }
+  newRound() { this.vox?.newRound(); } // lines kept to one a round may be said again
   say(who, kind) { return !!this.vox && this.vox.say(who, kind); }
 
   // Generative score: plucked pentatonic lead over a soft bass; scale + tempo per theme.

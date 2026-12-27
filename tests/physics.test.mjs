@@ -7,7 +7,7 @@ import { TREE } from '../src/terrain.js';
 import { THEMES } from '../src/gfx.js';
 import { treeGeo } from '../src/models.js';
 import { portrait } from '../src/portraits.js';
-import { LINES } from '../src/lines.js';
+import { LINES } from '../src/lines.js'; import { Voice } from '../src/voice.js';
 import { LENGTHS, makeRound, loadBests, tuning, pickPower, golferRank, courseRank, evenish } from '../src/course.js';
 import { World, POWERS } from '../src/world.js';
 import { simulate, CLUBS, SURF, G, launch, step, makeBall } from '../src/physics.js';
@@ -192,6 +192,16 @@ t('hole-out callouts match the score and the shot', () => {
 t('hole-out voice lines match the score', () => {
   const v = (strokes, par, club = 'putter', metres = 3) => holeVoice(holeCall({ strokes, par, club, metres }), strokes);
   for (const par of [3, 4, 5]) assert.equal(v(1, par, 'iron', 150), 'hio'); assert.equal(v(2, 4), 'eagle'); assert.equal(v(2, 5, 'driver', 210), 'eagle'); assert.equal(v(3, 4), 'birdie'); assert.equal(v(4, 4, 'wedge', 12), 'birdie'); for (const s of [4, 5, 7]) assert.equal(v(s, 4), null);
+});
+t('"clever course" is said once a round, loaded or not, and never uses its turn up in silence', () => {
+  for (const loaded of [true, false]) {
+    const heard = [], E = { ctx: { state: 'running', currentTime: 0 }, bus: {}, voice: true, muted: false, duck() {}, tone() {}, clip: (k) => { heard.push(k); return loaded ? { d: 1.4, g: { gain: { setTargetAtTime() {} } }, s: { stop() {} } } : null; } }, V = new Voice(E), say = (w, k) => { E.ctx.currentTime += 60; return V.say(w, k); }; // a minute apart, so the usual gap is never what keeps it quiet
+    for (const off of [{ muted: true }, { voice: false }]) { Object.assign(E, off); assert.equal(say('ren', 'hazard'), false); Object.assign(E, { muted: false, voice: true }); }
+    for (let round = 0; round < 3; round++) {
+      V.newRound(); heard.length = 0; const said = Array.from({ length: 40 }, () => say('ren', 'hazard')); assert.deepEqual([said[0], said.filter(Boolean).length, heard], [true, 1, ['ren-hazard']]);
+      assert.ok(say('ren', 'birdie') && say('ren', 'birdie')); assert.ok(!say('ren', 'hazard'), 'other lines do not bring it back'); for (const w of ['hana', 'daichi']) assert.ok(say(w, 'hazard') && say(w, 'hazard'), `${w} has other words, and keeps them`); assert.equal(heard.filter((k) => k === 'ren-hazard').length, 1);
+    }
+  }
 });
 t('every audio clip is listed and on disk', () => { const src = readFileSync(new URL('../src/audio.js', import.meta.url), 'utf8'), files = [...src.matchAll(/'([\w-]+)': '\.\/audio\/([\w-]+)\.mp3'/g)]; assert.equal(files.length, 17); for (const [, key, file] of files) { assert.equal(key, file); assert.ok(readFileSync(new URL(`../audio/${file}.mp3`, import.meta.url)).length > 1000, file); } });
 t('club carries hold their order', () => assert.ok(CLUBS.driver.carry > CLUBS.iron.carry && CLUBS.iron.carry > CLUBS.wedge.carry));

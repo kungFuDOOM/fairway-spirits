@@ -6,14 +6,16 @@ const LINES = {
   ren: { hio: 'ren-birdie', eagle: 'ren-birdie', birdie: 'ren-birdie', hazard: 'ren-hazard' }, // "Calculated." does for all of Ren's triumphs
 };
 const RANK = { hazard: 1, birdie: 2, eagle: 3, hio: 4 }, TRIM = { ren: 1.4 }; // Ren was recorded quieter
+const ONCE = new Set(['ren-hazard']); // "Tch, clever course." Funny once a round, grating after that: every later cue for it is met with silence
 const GAP = 1.8; // seconds from one line to the next, or the length of the line if that is longer
 
 export class Voice {
-  constructor(E) { this.E = E; this.now = null; this.rank = 0; this.free = 0; this.last = null; }
+  constructor(E) { this.E = E; this.now = null; this.rank = 0; this.free = 0; this.last = null; this.spent = new Set(); }
+  newRound() { this.spent.clear(); }
   // Speak, unless something as important was said a moment ago. A bigger moment cuts a smaller one off. True if a line (or its stand-in) played.
   say(who, kind) {
     const E = this.E, c = E.ctx, key = LINES[who]?.[kind]; if (!key || !E.voice || E.muted || c.state !== 'running') return false;
-    const t = c.currentTime, rank = RANK[kind]; if (t < this.free && rank <= this.rank) return false;
+    const t = c.currentTime, rank = RANK[kind]; if (this.spent.has(key) || (t < this.free && rank <= this.rank)) return false; if (ONCE.has(key)) this.spent.add(key);
     this.stop(); const n = E.clip(key, { v: TRIM[who] || 1, bus: E.bus.voice }), d = n ? n.d : this.sting(kind);
     this.now = n; this.rank = rank; this.free = t + Math.max(GAP, d + 0.1); this.last = { key, clip: !!n }; E.duck(d, 0.45); return true;
   }

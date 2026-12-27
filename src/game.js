@@ -175,7 +175,7 @@ export class Game {
   pickRound(len, back) { if (this.state !== 'title') return; audio.unlock(); audio.play('tap'); this.round = makeRound(len, back); store.set('fs-holes', this.round.len); if (len === 9) store.set('fs-back', this.round.back); this.ui.round(this.round, this.best[this.round.id]); }
   // The golfer on the tee speaks up: Ren when you are the Course, otherwise your own.
   voice(kind) { if (kind) audio.say(this.mode === 'course' ? 'ren' : this.hero, kind); }
-  // A golfer answers the Course player's meddling once per shot, bubble and voice together, however much is cast before or during it. True the first time.
+  // A golfer answers the Course player's meddling once per shot, however much is cast before or during it. True the first time. (Ren's voice is rarer still: see ONCE in voice.js.)
   retort() { const first = !this.retorted; this.retorted = true; return first; }
   // Only golfers written as talkers use the player's speech bubble.
   talk(k, d = 2) { const l = LINES[this.hero][k]; if (this.mode === 'golfer' && CAST[this.hero].talks && l) this.ui.say('me', pick(l), d); }
@@ -184,7 +184,7 @@ export class Game {
     this.cancel(); this.mode = mode; const seen = store.get('fs-seen', {}); if (!seen[mode]) { seen[mode] = 1; store.set('fs-seen', seen); this.ui.how(mode, go, 'Tee off'); } else go();
   }
   async run(mode, from, keep) {
-    this.cancel(); const tk = this.token; this.mode = mode; this.playing = true; this.paused = false; this.state = 'play'; if (!keep) { this.rec = []; this.meterAt = []; this.meter.reset(); } this.stat = this.stat && keep ? this.stat : { best: 0, perfect: 0, counters: 0, casts: 0, timed: 0, penal: 0 }; this.me = this.golfers[mode === 'golfer' ? this.hero : 'ren']; for (const g in this.golfers) this.golfers[g].root.visible = this.golfers[g] === this.me; this.ui.mode(mode); this.ui.closeScreen();
+    this.cancel(); const tk = this.token; this.mode = mode; this.playing = true; this.paused = false; this.state = 'play'; if (!keep) { audio.newRound(); this.rec = []; this.meterAt = []; this.meter.reset(); } this.stat = this.stat && keep ? this.stat : { best: 0, perfect: 0, counters: 0, casts: 0, timed: 0, penal: 0 }; this.me = this.golfers[mode === 'golfer' ? this.hero : 'ren']; for (const g in this.golfers) this.golfers[g].root.visible = this.golfers[g] === this.me; this.ui.mode(mode); this.ui.closeScreen();
     for (let i = from; i < this.round.len; i++) {
       this.ri = i; await this.playHole(this.round.order ? this.round.order[i] : this.round.from + i); if (tk !== this.token) return;
       const next = await this.holeResult(i); if (tk !== this.token) return; if (next === 'again') i--;
