@@ -3,9 +3,10 @@
 import { clamp } from './util.js';
 import { playSfx, strike, cast, fanfare, Ambience } from './sfx.js';
 import { Voice } from './voice.js';
+import { extraClips } from './voice-bank.js';
 const N = (m) => 440 * Math.pow(2, (m - 69) / 12);
-// Every recorded clip, in loading order: strikes first.
-export const CLIPS = {
+// Every recorded clip, in loading order: strikes first, then the original voices, then the extra reaction lines.
+const CORE = {
   'sfx-driver': './audio/sfx-driver.mp3',
   'sfx-iron': './audio/sfx-iron.mp3',
   'sfx-putt': './audio/sfx-putt.mp3',
@@ -24,6 +25,8 @@ export const CLIPS = {
   'ren-birdie': './audio/ren-birdie.mp3',
   'ren-hazard': './audio/ren-hazard.mp3',
 };
+const EXTRA = extraClips();
+export const CLIPS = { ...CORE, ...EXTRA };
 const LEVEL = { master: 0.8, music: 0.32, sfx: 1, voice: 1.15 }; // bus gains when switched on
 const saved = (k) => { try { return localStorage.getItem(k); } catch { return null; } }, save = (k, on) => { try { localStorage.setItem(k, on ? '1' : '0'); } catch { /* storage blocked */ } };
 // One tune per hole: tempo, scale, bass roots, lead voice.
@@ -71,7 +74,12 @@ class Audio {
     // looping weather beds
     const bed = (f, q, type) => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = gain(0, this.bus.amb); s.connect(fl); fl.connect(g); s.start(); return { g, fl }; };
     this.windBed = bed(420, 1.6, 'bandpass'); this.rainBed = bed(2600, 0.4, 'highpass'); this.next = c.currentTime + 0.1; if (c.state !== 'running') c.resume().catch(() => {});
-    this.amb = new Ambience(this); this.vox = new Voice(this); this.ready = Promise.all(Object.keys(CLIPS).map((k) => this.load(k)));
+    this.amb = new Ambience(this); this.vox = new Voice(this); this.ready = this.preload();
+  }
+  // Core clips first, then extras a few at a time, so a phone is not asked for every new line at once.
+  async preload() {
+    const run = async (keys, n) => { let i = 0; await Promise.all(Array.from({ length: Math.min(n, keys.length) }, async () => { while (i < keys.length) await this.load(keys[i++]); })); };
+    await run(Object.keys(CORE), 4); await run(Object.keys(EXTRA), 2);
   }
 
   // ---- recorded clips ----
