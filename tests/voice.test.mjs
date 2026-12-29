@@ -1,10 +1,10 @@
-// Voice groups, rotation, ordinary-line hush, and fallbacks. No browser needed.
+// Voice groups, rotation, ordinary-line hush, and the recorded clips. No browser needed.
 // node tests/voice.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { Voice } from '../src/voice.js';
 import { CLIPS } from '../src/audio.js';
-import { WHO, GROUP, FALLBACK, extraClips, CORE_VOICE, CHANCE, BREATHE, Rotation } from '../src/voice-bank.js';
+import { WHO, GROUP, extraClips, CORE_VOICE, CHANCE, BREATHE, Rotation } from '../src/voice-bank.js';
 
 let n = 0; const t = (name, f) => { f(); n++; console.log('ok  ' + name); };
 const engine = (loaded = true, bufs) => {
@@ -48,10 +48,10 @@ t('course, hazard and great rotate on their own, and a great shot does not spend
   assert.deepEqual([...hazard].sort(), GROUP.hana.hazard.slice().sort()); assert.deepEqual([...course].sort(), GROUP.hana.course.slice().sort()); assert.deepEqual([...great].sort(), GROUP.hana.great.slice().sort());
   assert.ok(!heard.includes('hana-birdie')); assert.equal(say('hana', 'birdie') && V.last.key, 'hana-birdie');
 });
-t('missing extras fall back to the original clip, and a missing clip still answers with a stand-in', () => {
-  const bufs = { 'hana-hazard': { duration: 1 }, 'hana-birdie': { duration: 1 }, 'ren-hazard': { duration: 1 }, 'ren-birdie': { duration: 1 } };
-  { const { V, say } = engine(true, bufs); assert.equal(say('hana', 'course') && V.last.key, 'hana-hazard'); assert.equal(say('hana', 'great') && V.last.key, 'hana-birdie'); assert.equal(say('hana', 'hazard') && V.last.key, 'hana-hazard'); }
-  { const { V, say } = engine(false, {}); assert.equal(say('daichi', 'course'), true); assert.equal(V.last.clip, false); assert.equal(say('ren', 'great'), true); assert.equal(V.last.clip, false); }
+t('course casts and great shots stay inside their own groups, and a clip still loading uses the stand-in', () => {
+  const bufs = Object.fromEntries(Object.keys(CLIPS).map((k) => [k, { duration: 1 }]));
+  { const { V, heard, say } = engine(true, bufs); assert.equal(say('hana', 'course'), true); assert.ok(GROUP.hana.course.includes(V.last.key)); assert.equal(say('hana', 'great'), true); assert.ok(GROUP.hana.great.includes(V.last.key)); assert.ok(!heard.includes('hana-hazard') && !heard.includes('hana-birdie')); }
+  { const { V, say } = engine(false, {}); assert.equal(say('daichi', 'course'), true); assert.equal(V.last.clip, false); assert.ok(GROUP.daichi.course.includes(V.last.key)); assert.equal(say('ren', 'great'), true); assert.equal(V.last.clip, false); assert.ok(GROUP.ren.great.includes(V.last.key)); }
 });
 t('"clever course" is one option in Ren\'s rotation, still at most once a round, loaded or not', () => {
   for (const loaded of [true, false]) {
@@ -70,6 +70,5 @@ t('muted or silenced voices never spend a line, and unknown kinds stay quiet', (
   const { E, V, say } = engine();
   for (const off of [{ muted: true }, { voice: false }]) { Object.assign(E, off); assert.equal(say('ren', 'course'), false); Object.assign(E, { muted: false, voice: true }); }
   assert.equal(say('nobody', 'hio'), false); assert.equal(say('hana', 'nope'), false); assert.equal(V.spent.size, 0);
-  assert.equal(FALLBACK.ren.course, 'ren-hazard');
 });
 console.log(`${n} passed`);

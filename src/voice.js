@@ -1,5 +1,5 @@
 // Golfer voice lines: who says what, and when to hold their tongue.
-import { ORDINARY, CHANCE, BREATHE, ONCE, GROUP, FALLBACK, Rotation } from './voice-bank.js';
+import { ORDINARY, CHANCE, BREATHE, ONCE, GROUP, Rotation } from './voice-bank.js';
 const N = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const LINES = {
   hana: { hio: 'hana-hio', eagle: 'hana-eagle', birdie: 'hana-birdie' },
@@ -17,10 +17,8 @@ export class Voice {
     if (!ORDINARY.has(kind)) return LINES[who]?.[kind] || null;
     const group = GROUP[who]?.[kind]; if (!group) return null; const ok = (k) => this.ready(k) && !this.spent.has(k), loaded = group.filter(ok);
     if (loaded.length) return this.rot.next(`${who}:${kind}`, loaded);
-    const fb = FALLBACK[who][kind], greatReady = kind === 'great' && group.some((k) => this.ready(k));
-    if (fb && ok(fb) && !greatReady) return fb;
     const rest = group.filter((k) => !this.spent.has(k)); if (rest.length) return this.rot.next(`${who}:${kind}`, rest);
-    return fb && !this.spent.has(fb) ? fb : null;
+    return null;
   }
   // Speak, unless something as important was said a moment ago. A bigger moment cuts a smaller one off. True if a line (or its stand-in) played.
   say(who, kind) {

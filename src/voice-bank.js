@@ -11,12 +11,6 @@ export const GROUP = Object.fromEntries(WHO.map((who) => [who, {
   course: [...range(who, 'course', 1, 4), ...(who === 'ren' ? ['ren-hazard'] : [])],
   great: range(who, 'great', 1, 3),
 }]));
-// Until the new files arrive, keep a voice: original hazard for casts, birdie for a great drive only while no great-shot clip is loaded.
-export const FALLBACK = {
-  hana: { hazard: 'hana-hazard', course: 'hana-hazard', great: 'hana-birdie' },
-  daichi: { hazard: 'daichi-hazard', course: 'daichi-hazard', great: 'daichi-birdie' },
-  ren: { hazard: 'ren-hazard', course: 'ren-hazard', great: 'ren-birdie' },
-};
 export function extraClips() {
   const out = {}, core = new Set(CORE_VOICE);
   for (const who of WHO) for (const k of [...GROUP[who].hazard, ...GROUP[who].course, ...GROUP[who].great]) if (!core.has(k)) out[k] = `./audio/${k}.mp3`;
