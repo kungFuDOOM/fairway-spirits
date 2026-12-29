@@ -68,7 +68,7 @@ export function completeDaily(s, { date, len, mode, who, strokes, par, holes }) 
 export const tile = (strokes, par) => { const d = strokes - par; return strokes === 1 ? '🏆' : d <= -2 ? '🦅' : d === -1 ? '🐦' : d === 0 ? '⛳' : d === 1 ? '🟧' : '🟥'; };
 // What each hole counts for. A hole Ren walked off is the Course's best result, however few strokes it took, so it goes down as a double.
 export const scoresOf = (rec, holes) => rec.map((r, i) => (r.broke ? Math.max(r.strokes, holes[i].par + 2) : r.strokes));
-export const roundName = (r) => (r.date ? `Daily #${r.number} (${r.date})${r.len === 9 ? ' 9H' : ''}` : r.len === 9 ? (r.back ? 'Back 9' : 'Front 9') : `${r.len}-Hole Round`);
+export const roundName = (r) => (r.date ? `Daily #${r.number} (${r.date})${r.len === 9 ? ' 9H' : ''}` : r.shuffled ? `${r.len}-Hole Shuffle` : r.len === 9 ? (r.back ? 'Back 9' : 'Front 9') : `${r.len}-Hole Round`);
 export const tiles = (scores, holes) => { const t = scores.map((s, i) => tile(s, holes[i].par)), rows = []; for (let i = 0; i < t.length; i += 9) rows.push(t.slice(i, i + 9).join('')); return rows.join('\n'); };
 export function shareText({ round, rec, mode, hero, streak = 0 }) {
   const S = scoresOf(rec, round.holes), sum = S.reduce((a, b) => a + b, 0), par = parOf(round.holes);
