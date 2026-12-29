@@ -9,6 +9,7 @@ import { clamp, yards, smooth } from './util.js';
 import { CAST, HEROES } from './lines.js';
 import { LENGTHS } from './course.js';
 import { SIGNATURES } from './signatures.js';
+import { STYLES, clubCarry } from './style.js';
 
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstElementChild; };
 const S = (d, x = '') => `<svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" ${x}>${d}</svg>`;
@@ -75,6 +76,8 @@ export class UI {
   bar(slot, v) { const b = this.q(`.${slot} .bar`); for (const i of b.querySelectorAll('i')) i.style.transform = `scaleX(${clamp(v)})`; if (!b.classList.contains('en')) { b.classList.toggle('low', v < 0.3); b.classList.toggle('mid', v >= 0.3 && v < 0.6); } }
   say(slot, t, d = 2.4) { const s = this.q(`.${slot} .say`); s.textContent = t; s.classList.add('on'); clearTimeout(this.saying[slot]); this.saying[slot] = setTimeout(() => s.classList.remove('on'), d * 1000); }
   club(id, cur) { for (const b of this.hud.querySelectorAll('[data-club]')) b.classList.toggle('on', b.dataset.club === id); void cur; }
+  // Club buttons show this golfer's own full-swing distances.
+  carries(who) { for (const b of this.hud.querySelectorAll('[data-club]')) { const c = CLUBS[b.dataset.club], n = b.querySelector('small'), t = c.carry ? yards(clubCarry(c.carry, who)) + 'y' : 'green'; if (n.textContent !== t) n.textContent = t; } }
   gauge(g) {
     const E = this.e, X = (p) => (gx(p) * 1).toFixed(2) + '%', T = gx(g.target), txt = (n, t) => { if (n._t !== t) n.textContent = n._t = t; };
     // before the swing the bar is lit up to the target; during it, up to the moving marker
@@ -124,24 +127,25 @@ export class UI {
   closeScreen() { if (this.scr) this.scr.remove(); this.scr = null; }
   bind(m) { for (const b of this.scr.querySelectorAll('[data-go]')) b.addEventListener('click', () => m[b.dataset.go] && m[b.dataset.go](b)); }
   title(st) {
-    this.screen(`<div class="logo">Fairway<span>Spirits</span><q>You're playing against the golf course, not the other player. So pick a side.</q></div><div class="start"><div class="pick" role="radiogroup" aria-label="Choose your golfer"><div class="ph bang">Choose your golfer</div>${HEROES.map((h) => `<button class="hero" role="radio" data-go="hero" data-h="${h}"><span class="pt ${h}">${portrait(h, 'happy')}</span><span class="tx"><b class="bang">${CAST[h].short}</b><small>${CAST[h].tag}</small></span><i class="ck" aria-hidden="true">✓</i></button>`).join('')}</div>
+    this.screen(`<div class="logo">Fairway<span>Spirits</span><q>You're playing against the golf course, not the other player. So pick a side.</q></div><div class="start"><div class="pick" role="radiogroup" aria-label="Choose your golfer"><div class="ph bang">Choose your golfer</div>${HEROES.map((h) => `<button class="hero" role="radio" data-go="hero" data-h="${h}"><span class="pt ${h}">${portrait(h, 'happy')}</span><span class="tx"><b class="bang">${CAST[h].short}</b><small>${CAST[h].tag}</small><small class="st">${STYLES[h].hint}</small></span><i class="ck" aria-hidden="true">✓</i></button>`).join('')}</div>
       <div class="rnd"><div class="seg len" role="radiogroup" aria-label="Holes to play"><span aria-hidden="true">Holes</span>${LENGTHS.map((n) => `<button role="radio" data-go="len" data-n="${n}" aria-label="${n} holes">${n}</button>`).join('')}</div><div class="slot"><div class="seg nine" role="radiogroup" aria-label="Which nine"><button role="radio" data-go="nine" data-n="0">Front 9</button><button role="radio" data-go="nine" data-n="1">Back 9</button></div><span class="info"></span></div></div>
       <div class="modes">
       <button class="mode g" data-go="golfer"><span class="ar"></span><h2>Play as <br>the Golfer</h2><p></p></button>
       <button class="mode c" data-go="course"><span class="ar">${portrait('spirit', 'smug', 'sakura')}</span><h2>Play as <br>the Course</h2><p></p></button></div>
-      <div class="tbar"><div class="seg" role="group" aria-label="Difficulty">${['Gentle', 'Rival', 'Kami'].map((d, i) => `<button data-go="diff" data-d="${i}" class="${st.diff === i ? 'on' : ''}">${d}</button>`).join('')}</div><button class="btn" data-go="how" aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><button class="btn" data-go="snd" aria-label="${st.muted ? 'Sound: off' : 'Sound: on'}"><span>${st.muted ? 'Sound: off' : 'Sound: on'}</span><b aria-hidden="true">${st.muted ? ICON.mute : ICON.snd}</b></button></div></div>`, 'title');
+      <div class="tbar"><div class="seg" role="group" aria-label="Difficulty">${['Gentle', 'Rival', 'Kami'].map((d, i) => `<button data-go="diff" data-d="${i}" class="${st.diff === i ? 'on' : ''}">${d}</button>`).join('')}</div><button class="btn shuf${st.shuffle ? ' on' : ''}" data-go="shuf" aria-pressed="${!!st.shuffle}" aria-label="Shuffle holes"><span>Shuffle</span><b aria-hidden="true">⇄</b></button><button class="btn cont${st.save ? '' : ' hide'}" data-go="cont" aria-label="Continue round"><span>Continue</span><b aria-hidden="true">▶</b></button><button class="btn" data-go="how" aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><button class="btn" data-go="snd" aria-label="${st.muted ? 'Sound: off' : 'Sound: on'}"><span>${st.muted ? 'Sound: off' : 'Sound: on'}</span><b aria-hidden="true">${st.muted ? ICON.mute : ICON.snd}</b></button></div></div>`, 'title');
     for (const s of ['.pick', '.len', '.nine']) { const G = this.scr.querySelector(s), R = [...G.querySelectorAll('[role=radio]')]; G.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], i = R.indexOf(document.activeElement); if (!d || i < 0) return; e.preventDefault(); const n = R[(i + d + R.length) % R.length]; n.focus(); n.click(); }); }
     this.pick(this.hero); this.scr.querySelector('.mode.g').focus({ preventScroll: true });
   }
   // Show the chosen round on the title screen: its length, which nine or which holes, and the best scores for exactly that round.
   round(r, best = {}) {
     const q = (s) => this.scr.querySelector(s), mark = (s, on) => { for (const b of this.scr.querySelectorAll(s)) { const y = on(+b.dataset.n); b.classList.toggle('on', y); b.setAttribute('aria-checked', y); b.tabIndex = y ? 0 : -1; } };
-    mark('.len button', (n) => n === r.len); mark('.nine button', (n) => !!n === r.back); q('.nine').classList.toggle('hide', r.len !== 9); q('.rnd .info').classList.toggle('hide', r.len === 9); q('.rnd .info').textContent = `${r.len === 18 ? 'Full course' : `1 to ${r.len}`} · par ${r.par}`;
+    mark('.len button', (n) => n === r.len); mark('.nine button', (n) => !!n === r.back); q('.nine').classList.toggle('hide', r.len !== 9); q('.rnd .info').classList.toggle('hide', r.len === 9); q('.rnd .info').textContent = `${r.shuffled ? 'Shuffled' : r.len === 18 ? 'Full course' : `1 to ${r.len}`} · par ${r.par}`;
+    const sh = q('.shuf'); if (sh) { const on = !!r.shuffled; sh.classList.toggle('hide', r.len !== 3 && r.len !== 6); sh.classList.toggle('on', on); sh.setAttribute('aria-pressed', on); }
     q('.mode.g p').textContent = `${r.label}. One very alive course.${best.golfer != null ? ` Best ${fmt(best.golfer)}` : ''}`; q('.mode.c p').textContent = `Bend wind, sand and green. Break Ren.${best.course != null ? ` Best ${best.course}/${r.len}` : ''}`;
   }
   // Mark the chosen golfer on the title screen and everywhere the HUD names them.
   pick(h) {
-    this.hero = h; if (!this.scr || !this.scr.querySelector('.pick')) return;
+    this.hero = h; this.carries(h); if (!this.scr || !this.scr.querySelector('.pick')) return;
     for (const b of this.scr.querySelectorAll('.hero')) { const on = b.dataset.h === h; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }
     this.scr.querySelector('.mode.g .ar').innerHTML = portrait(h, 'happy');
   }

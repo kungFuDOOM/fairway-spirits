@@ -3,6 +3,7 @@ import { simulate, CLUBS, SURF, CUP_R } from './physics.js';
 import { POWERS } from './world.js';
 import { clamp, lerp, hyp, gauss } from './util.js';
 import { MIRE, BLOOM_GAP, WELL } from './course-powers.js';
+import { clubCarry } from './style.js';
 
 const LIE_COST = { fairway: 0, green: 0, rough: 0.28, sand: 0.5, mire: 0.4, jungle: 0.62, water: 1.6 };
 
@@ -22,7 +23,7 @@ function cost(W, r, from) {
 export const puttRange = (d) => (d < 5 ? 8 : d < 12 ? 18 : d < 24 ? 34 : 60);
 
 // Generator so the browser can spread the work across frames.
-export function* planShot(W, ball, skill = 1) {
+export function* planShot(W, ball, skill = 1, style) {
   const T = W.T, surf = W.surface(ball.x, ball.z), dist = hyp(ball.x - T.pin.x, ball.z - T.pin.z);
   const pinAim = Math.atan2(T.pin.x - ball.x, -(T.pin.z - ball.z));
   if (surf === 'green' || (surf === 'fairway' && dist < 16)) {
@@ -48,16 +49,16 @@ export function* planShot(W, ball, skill = 1) {
   const cands = [];
   const lie = SURF[surf].lie;
   for (const id of ['driver', 'iron', 'wedge']) {
-    const c = CLUBS[id];
+    const c = CLUBS[id], carry = clubCarry(c.carry, style);
     if (id === 'driver' && surf !== 'fairway') continue;
     const L = id === 'wedge' && surf === 'sand' ? 0.9 : lie;
-    if (id === 'wedge' && dist > c.carry * L * 2.4) continue; // the iron is always available, however bad the lie
+    if (id === 'wedge' && dist > carry * L * 2.4) continue; // the iron is always available, however bad the lie
     for (let a = -7; a <= 7; a++) {
       const aim = pinAim + a * 0.062 * (dist > 60 ? 1 : 0.7);
       const ps = new Set([1, 0.9]);
-      for (const k of [0.8, 0.88, 0.95, 1.02]) { const p = (dist * k) / (c.carry * L); if (p < 1.05 && p > 0.12) ps.add(Math.round(p * 50) / 50); }
+      for (const k of [0.8, 0.88, 0.95, 1.02]) { const p = (dist * k) / (carry * L); if (p < 1.05 && p > 0.12) ps.add(Math.round(p * 50) / 50); }
       if (dist > 170) { ps.add(0.8); ps.add(0.7); }
-      for (const power of ps) { const shot = { club: id, aim, power, spinY: 0 }; const r = simulate(W, ball, shot); cands.push({ shot, r, c: cost(W, r, ball) }); }
+      for (const power of ps) { const shot = { club: id, aim, power, spinY: 0, style }; const r = simulate(W, ball, shot); cands.push({ shot, r, c: cost(W, r, ball) }); }
       yield;
     }
   }
@@ -75,7 +76,7 @@ function finish(W, ball, shot) {
   const path = [], r = simulate(W, ball, shot, path);
   return { shot, path, land: r.land, end: { x: r.b.x, y: r.b.y, z: r.b.z }, result: r.result, apex: r.apex };
 }
-export function planNow(W, ball, skill) { const g = planShot(W, ball, skill); let r; do r = g.next(); while (!r.done); return r.value; }
+export function planNow(W, ball, skill, style) { const g = planShot(W, ball, skill, style); let r; do r = g.next(); while (!r.done); return r.value; }
 
 // Turn intention into a human swing. comp 0..100, rattle = casts during the swing.
 export function humanise(W, ball, plan, comp, rattle, skill, rnd = Math.random) {
