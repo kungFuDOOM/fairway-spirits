@@ -18,6 +18,7 @@ import { audio } from './audio.js';
 import { luck, mountDaily, leaveDaily, wrapUp, mountShare, NO_BEST } from './daily.js';
 import { LINES, CAST, HEROES, pick } from './lines.js';
 import { SIGNATURES, SpiritMeter, swingCharge, landingCharge, holeCharge, sigAura, sigTrail, sigImpact } from './signatures.js';
+import { zoneMul } from './style.js';
 import { DEEP_POWERS, DEEP_COLOR, DEEP_KANA, castBlock, foeDeck, leanOf, misread, wellBeside, SpiritFx } from './course-powers.js';
 import { Aura } from './aura.js';
 import { clamp, lerp, damp, hyp, yards, feet, dist as say, smooth, easeInOut, easeOut, wrapAngle } from './util.js';
@@ -184,7 +185,7 @@ export class Game {
     this.cancel(); this.mode = mode; const seen = store.get('fs-seen', {}); if (!seen[mode]) { seen[mode] = 1; store.set('fs-seen', seen); this.ui.how(mode, go, 'Tee off'); } else go();
   }
   async run(mode, from, keep) {
-    this.cancel(); const tk = this.token; this.mode = mode; this.playing = true; this.paused = false; this.state = 'play'; if (!keep) { audio.newRound(); this.rec = []; this.meterAt = []; this.meter.reset(); } this.stat = this.stat && keep ? this.stat : { best: 0, perfect: 0, counters: 0, casts: 0, timed: 0, penal: 0 }; this.me = this.golfers[mode === 'golfer' ? this.hero : 'ren']; for (const g in this.golfers) this.golfers[g].root.visible = this.golfers[g] === this.me; this.ui.mode(mode); this.ui.closeScreen();
+    this.cancel(); const tk = this.token; this.mode = mode; this.playing = true; this.paused = false; this.state = 'play'; if (!keep) { audio.newRound(); this.rec = []; this.meterAt = []; this.meter.reset(); } this.stat = this.stat && keep ? this.stat : { best: 0, perfect: 0, counters: 0, casts: 0, timed: 0, penal: 0 }; this.me = this.golfers[mode === 'golfer' ? this.hero : 'ren']; for (const g in this.golfers) this.golfers[g].root.visible = this.golfers[g] === this.me; this.ui.mode(mode); this.ui.carries(mode === 'golfer' ? this.hero : null); this.ui.closeScreen();
     for (let i = from; i < this.round.len; i++) {
       this.ri = i; await this.playHole(this.round.order ? this.round.order[i] : this.round.from + i); if (tk !== this.token) return;
       const next = await this.holeResult(i); if (tk !== this.token) return; if (next === 'again') i--;
@@ -217,7 +218,7 @@ export class Game {
     if ((this.mapN = (this.mapN || 0) + 1) % 4 === 0) this.ui.map(W, { ball: this.ball, path: this.phase === 'fly' ? null : this.path, land: this.phase === 'fly' ? null : this.landP, ret: this.mode === 'course' ? this.ret : null });
   }
 
-  async think(W2) { const g = planShot(W2 || this.W, this.ball, 1); let r; for (;;) { const t = performance.now(); do { r = g.next(); if (r.done) return r.value; } while (performance.now() - t < 7); await this.frame(); } }
+  async think(W2) { const g = planShot(W2 || this.W, this.ball, 1, this.mode === 'golfer' ? this.hero : null); let r; for (;;) { const t = performance.now(); do { r = g.next(); if (r.done) return r.value; } while (performance.now() - t < 7); await this.frame(); } }
   // view of the world with calm wind (what a caddie would assume)
   calmWorld() { const w = Object.create(this.W); w.wind = { x: 0, z: 0 }; return w; }
 
@@ -230,7 +231,7 @@ export class Game {
     await this.until(() => this.swung); done = true; const sw = this.swung; this.phase = 'swing'; this.arc.set([]); this.HS.noDecal(0); this.view = 0;
     W.mistT = 0; const lie = SURF[W.surface(b.x, b.z)], spirit = this.meter.spend(), err = clamp(sw.err, -1, 1), sev = Math.abs(err), nerve = 1 + W.rain * 0.35;
     if (spirit) { this.moods('power', 'shock'); this.fx.flare(this.t); this.ui.cut({ who: this.hero, mood: 'power', text: SIGNATURES[this.hero].name + '!', sub: pick(LINES[this.hero].spirit), bg: CAST[this.hero].col, d: 1.4 }); audio.play('spirit'); this.lineGoal = 0.8; await this.wait(1.15); this.lineGoal = 0; }
-    const shot = { club: this.club, power: sw.power, aim: this.aim, range: this.range, spinX: this.spinV.x, spinY: this.spinV.y, curve: 0 };
+    const shot = { club: this.club, power: sw.power, aim: this.aim, range: this.range, spinX: this.spinV.x, spinY: this.spinV.y, curve: 0, style: this.hero };
     if (putt || this.club === 'putter') { shot.aim -= err * 0.05; } else { shot.aim -= err * 0.075 * lie.disp ** 0.5 * nerve; shot.curve = -err * 0.42; shot.power *= 1 - sev * sev * 0.16; if (spirit) shot.sig = this.hero; }
     const perfect = sev < 0.12, good = sev < 0.34; if (perfect) this.stat.perfect++;
     await this.strike(shot, { perfect, good, spirit, err }); this.gain(swingCharge({ perfect, good, putt: shot.club === 'putter', signature: spirit }));
@@ -243,7 +244,7 @@ export class Game {
   }
   toggleSpirit() { if (this.phase !== 'aim' || this.g.phase || this.club === 'putter') return; if (!this.meter.toggle()) { this.ui.toast(`Spirit ${Math.floor(this.spirit)}%: fill the meter first`); return audio.play('deny'); } audio.play(this.spOn ? 'perfect' : 'tap'); if (this.spOn) this.fx.flare(this.t); this.dirty = true; this.refit = true; }
   toggleView() { if (this.mode === 'golfer' && (this.phase !== 'aim' || this.g.phase)) return; this.view = this.view ? 0 : 1; this.hold = false; this.letGo(); audio.play('tap'); if (this.view && this.mode === 'golfer') { if (this.dirty) { this.dirty = false; this.preview(); } this.focus(); if (!this.hinted) { this.hinted = true; this.ui.toast('Drag or tap to move your target'); } } }
-  shotNow(power) { return { club: this.club, power, aim: this.aim, range: this.range, spinX: this.spinV.x, spinY: this.spinV.y, sig: this.spOn ? this.hero : null }; }
+  shotNow(power) { return { club: this.club, power, aim: this.aim, range: this.range, spinX: this.spinV.x, spinY: this.spinV.y, sig: this.spOn ? this.hero : null, style: this.hero }; }
   // Work out the swing for the current target, then refresh the arc, the reticle and the power bar.
   // An armed Signature Shot shows its true path, in the wind that is really blowing.
   // Until the player moves the target, it is the power whose finish is nearest the caddie's.
@@ -272,7 +273,7 @@ export class Game {
   // Full swings keep their snap. Chips, pitches and putts sweep calmer, with a kinder strike strip.
   gaugeTick(dt) {
     const g = this.g; if (this.phase !== 'aim') return; const lie = SURF[this.W.surface(this.ball.x, this.ball.z)], soft = touch(this.club, g.target, this.landD || 0); g.speed = DIFF[this.diff].gauge * gaugeSpeed(soft);
-    g.zone = (0.05 / Math.sqrt(lie.disp)) * (1 - this.W.rain * 0.22) * (this.spOn ? 1.6 : 1) * (1 + soft * 0.35);
+    g.zone = (0.05 / Math.sqrt(lie.disp)) * (1 - this.W.rain * 0.22) * (this.spOn ? 1.6 : 1) * (1 + soft * 0.35) * zoneMul(this.hero, this.club);
     if (!g.phase) return;
     if (g.phase === 1) { g.p += dt * g.speed * (0.7 + g.p * 0.42); if (g.p >= 1.12) this.lockPower(1.12); }
     else { g.since += dt; const t = g.since - g.hold; if (t > 0) g.p -= dt * g.v * lerp(1, clamp(0.25 + t * 4), soft); if (g.p <= -0.135) this.finishSwing(-0.14); }

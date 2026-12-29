@@ -67,7 +67,7 @@ Choose on the title screen (tap, click, or Tab and arrow keys). The choice is re
 - **Hana Kazemori**: light feet, loud heart. Signature shot: Spirit Drive.
 - **Daichi Homura**: a groundskeeper's son with a big swing and good manners. Signature shot: Quake Drive.
 
-They differ in looks, portraits, callouts and dialogue. The physics are identical, and they share best scores.
+They differ in looks, portraits, callouts and dialogue, and they share best scores. Hana's swing is a little more forgiving. Daichi hits a little farther. Putts play the same for both.
 
 ## Controls
 
@@ -119,6 +119,7 @@ npm run balance   # AI golfer vs idle / random / smart Course
 | `src/holes.js`, `terrain.js` | Hole data, height field, surfaces |
 | `src/physics.js`, `world.js` | Ball flight and roll, wind, rain, summoned hazards |
 | `src/aim.js` | Target spot to aim and power, gauge speed |
+| `src/style.js` | Hana's forgiving swing and Daichi's extra distance |
 | `src/course.js` | Round lengths, best scores, how the course gets harder, which powers each hole favours, ranks |
 | `src/holeout.js` | Which callout a holed ball earns, and how big the celebration is |
 | `src/ai.js`, `turn.js` | Golfer planner, Course energy, scoring and composure rules |

@@ -7,7 +7,7 @@ import { HEROES } from './lines.js';
 import { castPower } from './ai.js';
 import { rng, lerp, hyp, clamp, smooth } from './util.js';
 
-export const PROTOCOL = 2; // bump when a message changes shape: both players must run the same one
+export const PROTOCOL = 3; // bump when a message changes shape: both players must run the same one
 export const ROLES = ['golfer', 'course'];
 export const other = (role) => (role === 'golfer' ? 'course' : 'golfer');
 
@@ -38,7 +38,7 @@ export const SCHEMA = {
   lock: { stroke: int(1, 40), casts: int(0, 40) },                                      // Course: over to the golfer
   shot: {                                                                               // Golfer: the swing, and where it ends
     stroke: int(1, 40), x: M, z: M, power: num(0, 100),
-    shot: { club: one(CLUB_IDS), power: num(0, 2), aim: num(-50, 50), range: num(0, 500), spinX: opt(num(-2, 2)), spinY: opt(num(-2, 2)), curve: opt(num(-3, 3)), sig: opt(one(Object.keys(SIGNATURES))) },
+    shot: { club: one(CLUB_IDS), power: num(0, 2), aim: num(-50, 50), range: num(0, 500), spinX: opt(num(-2, 2)), spinY: opt(num(-2, 2)), curve: opt(num(-3, 3)), sig: opt(one(Object.keys(SIGNATURES))), style: opt(one(HEROES)) },
     grade: { perfect: flag, good: flag, spirit: flag, err: num(-1, 1) }, end: { x: M, z: M, result: one(RESULTS), cx: opt(M), cz: opt(M) }, // cx, cz: where an Earthshaker broke the ground
   },
   score: { i: hole, strokes: int(1, 40) }, next: { i: hole }, rematch: {},

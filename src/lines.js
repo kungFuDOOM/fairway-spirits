@@ -1,6 +1,6 @@
 import { SIGNATURES } from './signatures.js';
 // Dialogue. Spirit = the Course, ren = AI golfer, hana / daichi = player golfers.
-// The golfers a player can pick. They swing alike; only their Signature Shots (signatures.js) differ.
+// The golfers a player can pick. Their Signature Shots live in signatures.js; their play styles in style.js.
 export const HEROES = ['hana', 'daichi'];
 export const CAST = {
   hana: { name: 'Hana Kazemori', short: 'Hana', tag: 'Light feet, loud heart', drive: SIGNATURES.hana.short, col: '#ff4f8b', bio: 'Hana Kazemori takes on the Course.' },
