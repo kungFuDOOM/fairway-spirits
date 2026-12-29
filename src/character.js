@@ -33,6 +33,27 @@ function drawFace(g, look, mood, blink) {
 }
 
 const X = v(1), Y = v(0, 1), T1 = v(), T2 = v(), T3 = v(), TX = v(), M1 = new THREE.Matrix4(), Q0 = new THREE.Quaternion();
+// Good and bad shot reactions. Callers still say 'cheer' or 'sad'; each golfer rotates through these so the same pose is not used twice in a row.
+export const GOOD_REACTS = ['cheer', 'hop', 'nod'], BAD_REACTS = ['sad', 'wilt', 'turn'];
+const FLAVOR = { hana: { hop: 1.12, nod: 0.08, slump: 1.06 }, daichi: { hop: 0.72, nod: 0.12, slump: 1.12 }, ren: { hop: 0.82, nod: 0.1, slump: 0.88 } };
+export function pickReact(who, kind, last, rnd = Math.random) {
+  const list = kind === 'cheer' ? GOOD_REACTS : kind === 'sad' ? BAD_REACTS : null; if (!list) return kind;
+  const opts = last && list.includes(last) ? list.filter((x) => x !== last) : list; return opts[Math.min(opts.length - 1, Math.floor(rnd() * opts.length))];
+}
+// Pose offsets from the chest. Club stays in the right hand; the left hand may leave the grip, as the original cheer and slump already did.
+export function reactShape(who, name, heat, rt, R) {
+  const F = FLAVOR[who] || FLAVOR.ren, h = clamp(heat ?? 0.7, 0.25, 1), hop = (amp, freq = 7) => R * Math.max(0, Math.sin(rt * freq)) * amp * h;
+  if (name === 'cheer') return { jump: hop(0.16 * F.hop), slump: 0, lean: -0.08 * (0.55 + 0.45 * h), headY: 0.5, headX: -0.1, lh: [0.26, 0.38 + 0.14 * h, 0.14], bob: 0.05 * h, rh: [-0.34, -0.1, 0.25], rcd: [-0.4, 1, 0.1], feet: 1 };
+  if (name === 'hop') return { jump: hop(0.1 * F.hop, 8), slump: 0, lean: -0.04, headY: 0.28, headX: -0.06, lh: [0.34, 0.16 + 0.05 * h, 0.18], bob: 0.025, rh: [-0.3, -0.28, 0.2], rcd: [-0.22, -1, 0.22], feet: 1 };
+  if (name === 'nod') return { jump: hop(who === 'hana' ? 0.03 : 0.01, 6), slump: 0, lean: -0.02, headY: who === 'ren' ? 0.12 : 0.16, headX: 0.04 + Math.sin(rt * 8) * (F.nod + 0.08), lh: who === 'ren' ? [0.08, 0.16, 0.32] : who === 'daichi' ? [0.14, -0.14, 0.24] : [0.16, -0.1, 0.24], bob: 0, rh: [-0.28, -0.32, 0.18], rcd: [-0.18, -1, 0.18], feet: 0 };
+  if (name === 'sad') return { jump: 0, slump: R * h * F.slump, lean: 0, headY: 0.25, headX: 0.05 + 0.6 * h, lh: [0.16, -0.5, 0.2], bob: 0, rh: [-0.18, -0.5, 0.2], rcd: [-0.25, -1, 0.15], feet: 0 };
+  if (name === 'wilt') return { jump: 0, slump: R * 0.72 * h * F.slump, lean: -0.02, headY: 0.18, headX: 0.08 + 0.46 * h, lh: [0.34, -0.3, 0.2], bob: 0, rh: [-0.22, -0.52, 0.16], rcd: [-0.12, -1, 0.12], feet: 0 };
+  if (name === 'turn') return { jump: 0, slump: R * 0.5 * h * F.slump, lean: -0.04, headY: who === 'hana' ? -0.42 : 0.62, headX: 0.08 + 0.2 * h, lh: [0.18, -0.4, 0.18], bob: 0, rh: [-0.28, -0.42, 0.12], rcd: [-0.3, -1, 0.08], feet: 0 };
+  if (name === 'think') return { jump: 0, slump: 0, lean: 0, headY: 0.25, headX: 0.05, lh: [0.05, 0.12, 0.25], bob: 0, rh: [-0.22, -0.36, 0.16], rcd: [-0.25, -1, 0.15], feet: 0 };
+  if (name === 'shiver') return { jump: 0, slump: 0, lean: 0, headY: 0.25, headX: 0.05, lh: [-0.13, -0.05, 0.2], bob: 0, rh: [0.13, -0.12, 0.21], rcd: [0.2, -1, 0.1], feet: 0 };
+  if (name === 'point') return { jump: 0, slump: 0, lean: 0, headY: 0.25, headX: 0.05, lh: [0.62, 0.12, 0.2], bob: 0, rh: [-0.24, -0.42, 0.12], rcd: [-0.25, -1, 0.15], feet: 0 };
+  return { jump: 0, slump: 0, lean: 0, headY: 0.25, headX: 0.05, lh: [0.25, -0.42, 0.12], bob: 0, rh: [-0.24, -0.42, 0.12], rcd: [-0.25, -1, 0.15], feet: 0 };
+}
 // Local frame of a club: +Y up the shaft to the butt, +X out of the face toward the target, +Z out to the toe.
 const cube = (x, y, z) => new THREE.BoxGeometry(x, y, z), rod = (a, b, h) => new THREE.CylinderGeometry(a, b, h, 8);
 const blade = (thick, heel, toe, len) => { const g = cube(thick, 1, len), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getZ(i) / len + 0.5; p.setY(i, p.getY(i) > 0 ? lerp(heel, toe, t) : t * 0.012); } g.computeVertexNormals(); return g; };
@@ -49,7 +70,7 @@ function fist(B) {
 }
 export class Golfer {
   constructor(name) {
-    const L = (this.L = LOOKS[name]); this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
+    const L = (this.L = LOOKS[name]); this.who = name; this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
     const mt = (c, o = {}) => toon({ color: c, rim: 0.55, shade: c === L.skin ? L.skinSh || '#f6bcb8' : '#9c93d2', ...o }), I = (g, m, w = 2.15) => inked(g, m, w, 0.034, '#2b1a33');
     this.parts = {}; const P = this.parts, fem = L.fem, big = L.big, B = big ? 1.15 : 1; this.size = L.tall || 1; this.root.scale.setScalar(this.size); // B: limb and torso bulk
     // torso (built about chest origin at y=0 → waist -0.42)
@@ -102,7 +123,7 @@ export class Golfer {
     this.shU = { uG: { value: v(0, 0, 0) }, uN: { value: v(0, 1, 0) } }; this.shadow = [];
     this.root.updateMatrixWorld(true); const sm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { ...U, ...this.shU, uC: { value: new THREE.Color('#2a2358') } }, vertexShader: `uniform vec3 uSun,uG,uN; void main(){ vec4 w=modelMatrix*vec4(position,1.); float d=dot(w.xyz-uG,uN)/max(.12,dot(uSun,uN)); w.xyz-=uSun*d; w.y+=.02; gl_Position=projectionMatrix*viewMatrix*w; }`, fragmentShader: `uniform vec3 uC; void main(){ gl_FragColor=vec4(uC,.4); }` });
     const src = []; this.root.traverse((o) => { if (o.isMesh && o.userData.ink) src.push(o); }); for (const o of src) { const s = new THREE.Mesh(o.geometry, sm); s.frustumCulled = false; s.renderOrder = 1; o.add(s); }
-    this.mood = ''; this.setMood('calm'); this.pose = { swing: 0, putt: 0, react: null, rt: 0 }; this.t = Math.random() * 9; this.sw = 0; this.blinkT = 2; this.reactW = 0; this.idle = 1; this.update(0.016);
+    this.mood = ''; this.setMood('calm'); this.pose = { swing: 0, putt: 0, react: null, rt: 0, var: null, heat: 0.7 }; this.t = Math.random() * 9; this.sw = 0; this.blinkT = 2; this.reactW = 0; this.idle = 1; this.lastGood = this.lastBad = this.lastVar = null; this.lastHeat = 0.7; this.update(0.016);
   }
   seg(r0, r1, mat) { const g = new THREE.CapsuleGeometry(1, 1, 5, 12); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), top = y > 0, R = top ? r1 : r0, cy = top ? 0.5 : -0.5; p.setXYZ(i, p.getX(i) * R, cy + (y - cy) * 0.0001 + (top ? 0.5 : 0) * 0, p.getZ(i) * R); } /* caps handled by overlap */ g.dispose(); const c = new THREE.CylinderGeometry(r1, r0, 1, 12, 1, true); /* open: end discs would ink a dotted seam round every joint */ const m = inked(c, mat, 1.95, 0.031, '#2b1a33'); m.userData.caps = [r0, r1].map((r) => { const s = inked(new THREE.SphereGeometry(r, 12, 9), mat, 1.95, 0.031, '#2b1a33'); this.body.add(s); return s; }); this.body.add(m); return m; }
   link(m, a, b) { m.position.copy(a).add(b).multiplyScalar(0.5); T1.copy(b).sub(a); const l = T1.length() || 1e-4; m.quaternion.setFromUnitVectors(Y, T1.divideScalar(l)); m.scale.set(1, l, 1); m.userData.caps[0].position.copy(a); m.userData.caps[1].position.copy(b); }
@@ -110,19 +131,24 @@ export class Golfer {
   setClub(id) { this.club = id; for (const k in this.heads) this.heads[k].visible = k === id; this.clubLen = { driver: 1.08, iron: 0.95, wedge: 0.88, putter: 0.84 }[id]; const L = this.clubLen; this.shaft.scale.y = L; for (const k in this.heads) this.heads[k].position.y = -L; }
   setMood(m) { if (m === this.mood) return; this.mood = m; drawFace(this.fc.getContext('2d'), this.L, m, false); this.ft.needsUpdate = true; }
   place(x, y, z, aim, normal) { this.root.position.set(x, y, z); this.root.rotation.y = Math.PI / 2 - aim; this.shU.uG.value.set(x, y, z); this.shU.uN.value.copy(normal || Y); }
-  react(name) { this.pose.react = name; this.pose.rt = 0; }
+  react(name, opt = {}) {
+    this.pose.react = name; this.pose.rt = 0;
+    if (name === 'cheer' || name === 'sad') { const last = name === 'cheer' ? this.lastGood : this.lastBad; this.pose.var = pickReact(this.who, name, last, opt.rnd); this.pose.heat = opt.heat ?? 1; if (name === 'cheer') this.lastGood = this.pose.var; else this.lastBad = this.pose.var; }
+    else { this.pose.var = name; this.pose.heat = 1; }
+  }
 
   update(dt) {
     this.t += dt; const t = this.t, P = this.parts, p = this.pose, putt = this.club === 'putter'; p.rt += dt;
     if ((this.blinkT -= dt) < 0) { const on = this.blinkT > -0.12; drawFace(this.fc.getContext('2d'), this.L, this.mood, on); this.ft.needsUpdate = true; if (!on) this.blinkT = 2 + Math.random() * 3; }
     this.reactW = damp(this.reactW, p.react ? 1 : 0, 7, dt); const R = this.reactW, rn = p.react || this.lastR; this.lastR = rn;
+    const rv = p.react ? (p.var || p.react) : (this.lastVar || rn), heat = p.react ? (p.heat ?? 0.7) : this.lastHeat; if (p.react) { this.lastVar = rv; this.lastHeat = heat; }
     // s: 0 address, -1 top, 0 impact, +1 finish
     const s = p.swing, bk = Math.max(0, -s), th = Math.max(0, s), breathe = Math.sin(t * 2) * 0.008, wag = p.idle !== false && s === 0 ? Math.sin(t * 1.4) * 0.5 : 0;
     const spine = putt ? 0.5 : 0.36 - th * 0.36, twist = putt ? s * 0.12 : s < 0 ? -bk * 1.45 : th * 1.6, hipT = putt ? 0 : s < 0 ? -bk * 0.6 : th * 1.45, sway = putt ? 0 : s < 0 ? -bk * 0.05 : th * 0.13;
-    const jump = rn === 'cheer' ? R * Math.max(0, Math.sin(p.rt * 7)) * 0.16 : 0, slump = rn === 'sad' ? R : 0, shiver = rn === 'shiver' ? R * Math.sin(t * 50) * 0.008 : 0;
+    const rp = reactShape(this.who, rv, heat, p.rt, R), jump = rp.jump, slump = rp.slump, shiver = rn === 'shiver' ? R * Math.sin(t * 50) * 0.008 : 0;
     const rs = lerp(1, 0, R); // swing pose weight
     const hip = v(sway * rs + shiver, 0.9 - (putt ? 0.03 : 0.045) * rs - bk * 0.02 - slump * 0.07 + jump + breathe * 0.5, (-0.09 - (putt ? 0.05 : 0)) * rs * (1 - th));
-    const lean = lerp(spine, slump * 0.42 - (rn === 'cheer' ? 0.08 : 0), R);
+    const lean = lerp(spine, slump * 0.42 + rp.lean, R);
     P.hips.position.copy(hip); P.hips.rotation.set(0.12 * rs, hipT * rs, 0);
     const chest = v(hip.x * 0.6 - (putt ? 0 : bk * 0.02) * rs, hip.y + 0.44 * Math.cos(lean) + breathe, hip.z + 0.44 * Math.sin(lean));
     P.chest.position.copy(chest); P.chest.rotation.set(0, 0, 0); P.chest.rotateX(lean * 0.95); P.chest.rotateY(twist * rs);
@@ -130,7 +156,7 @@ export class Golfer {
     const cq = P.chest.quaternion;
     // head keeps eyes on ball until well after impact
     const neck = v(0, 0.17, 0).applyQuaternion(cq).add(chest), headP = v(0, 0.255, lerp(0.05, 0.02, R)).applyAxisAngle(X, lean * 0.7).add(v(0, 0.17, 0).applyQuaternion(cq)).add(chest); P.head.position.copy(headP); this.link(P.neck, neck, headP.clone().lerp(neck, 0.3));
-    const look = smooth(0.35, 0.9, th); P.head.rotation.set(0, 0, 0, 'YXZ'); P.head.rotation.y = lerp(lerp(bk * -0.12, 1.45, look) + wag * 0.25 * (putt ? 1.2 : 1), rn === 'cheer' ? 0.5 : 0.25, R); P.head.rotation.x = lerp(lerp(0.52, -0.08, look), slump * 0.6 - (rn === 'cheer' ? 0.15 : 0) + 0.05, R);
+    const look = smooth(0.35, 0.9, th); P.head.rotation.set(0, 0, 0, 'YXZ'); P.head.rotation.y = lerp(lerp(bk * -0.12, 1.45, look) + wag * 0.25 * (putt ? 1.2 : 1), rp.headY, R); P.head.rotation.x = lerp(lerp(0.52, -0.08, look), rp.headX, R);
     // swing plane
     const C = v(0, chest.y + 0.08, chest.z), ballZ = this.reach(), e1 = v(0, 0.05 - C.y, ballZ - C.z).normalize(), Rh = putt ? 0.58 : 0.6;
     const a = putt ? s * 0.4 : s < 0 ? -easeInOut(bk) * 2.45 : th * 2.7, cock = putt ? 0 : s < 0 ? -smooth(0.1, 1, bk) * 1.55 : smooth(0.12, 1, th) * 1.75;
@@ -142,13 +168,12 @@ export class Golfer {
     // at address fix club length by aiming head at ball
     const toBall = v((putt ? -0.17 : -0.082) + wag * 0.02 * (putt ? 0.3 : 1), 0.02, ballZ - 0.05).sub(hands), near = 1 - smooth(0, 0.28, Math.abs(s)); cd.lerp(toBall.normalize(), near * (putt ? 0.4 : 1)).normalize();
     // reaction targets
-    const rh = v(-0.24, chest.y - 0.42, 0.12), lh = v(0.25, chest.y - 0.42, 0.12); let rcd = v(-0.25, -1, 0.15).normalize();
-    if (rn === 'cheer') { lh.set(0.26, chest.y + 0.52 + Math.sin(p.rt * 14) * 0.05, 0.14); rh.set(-0.34, chest.y - 0.1, 0.25); rcd.set(-0.4, 1, 0.1).normalize(); } else if (rn === 'sad') { lh.set(0.16, chest.y - 0.5, 0.2); rh.set(-0.18, chest.y - 0.5, 0.2); } else if (rn === 'think') { lh.set(0.05, chest.y + 0.12, 0.25); rh.set(-0.22, chest.y - 0.36, 0.16); } else if (rn === 'shiver') { lh.set(-0.13, chest.y - 0.05, 0.2); rh.set(0.13, chest.y - 0.12, 0.21); rcd.set(0.2, -1, 0.1).normalize(); } else if (rn === 'point') { lh.set(0.62, chest.y + 0.12, 0.2); }
+    const rh = v(rp.rh[0], chest.y + rp.rh[1], rp.rh[2]), lh = v(rp.lh[0], chest.y + rp.lh[1] + Math.sin(p.rt * 14) * rp.bob, rp.lh[2]), rcd = v(rp.rcd[0], rp.rcd[1], rp.rcd[2]).normalize();
     const hR = hands.clone().addScaledVector(cd, 0.05).lerp(rh, R), hL = hands.clone().addScaledVector(cd, -0.045).lerp(lh, R);
     for (let i = 0; i < 2; i++) { // 0 right(-x) 1 left(+x)
       const sd = i ? 1 : -1, sw = this.L.fem ? 0.175 : this.L.big ? 0.238 : 0.205, sho = v(sd * sw, 0.07, 0).applyQuaternion(cq).add(chest), h = i ? hL : hR, hint = v(sd * 0.55, -0.8, -0.35 - R * 0.3).applyAxisAngle(Y, twist * rs * 0.6), el = this.ik(sho, h, 0.31, 0.31, hint, T3).clone();
       this.link(P.ua[i], sho, el); this.link(P.sl[i], sho, sho.clone().lerp(el, 0.55)); this.link(P.fa[i], el, h); P.hand[i].position.copy(h); if (P.wb) this.link(P.wb[i], h.clone().lerp(el, 0.16), h.clone().lerp(el, 0.34));
-      const hj = v(sd * 0.09, -0.04, 0).applyAxisAngle(Y, hipT * rs * 0.8).add(hip), wide = this.club === 'driver' ? 0.23 : putt ? 0.15 : 0.19; const f = v(sd * lerp(wide, 0.13, R), 0.07 + jump * (rn === 'cheer' ? 1 : 0), 0); let heel = 0, fy = sd * 0.25;
+      const hj = v(sd * 0.09, -0.04, 0).applyAxisAngle(Y, hipT * rs * 0.8).add(hip), wide = this.club === 'driver' ? 0.23 : putt ? 0.15 : 0.19; const f = v(sd * lerp(wide, 0.13, R), 0.07 + jump * rp.feet, 0); let heel = 0, fy = sd * 0.25;
       if (!i && !putt) { heel = smooth(0.25, 1, th) * rs; f.y += heel * 0.12; f.x += heel * 0.05; f.z += heel * 0.03; fy = lerp(-0.25, 1.3, heel); }
       const kn = this.ik(hj, f, 0.42, 0.42, v(sd * 0.18 + (i ? 0 : heel), 0, 1), T3).clone(); this.link(P.th[i], hj, kn); this.link(P.sh[i], kn, f); P.kn[i].position.copy(kn); P.foot[i].position.set(f.x, f.y - 0.07 - heel * 0.03, f.z); P.foot[i].rotation.set(heel * 0.95, fy, 0, 'YXZ');
     }
