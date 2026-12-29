@@ -2,6 +2,7 @@
 import { clamp, hyp } from './util.js';
 import { SIGNATURES, QUAKE } from './signatures.js';
 import { undertow, WELL } from './course-powers.js';
+import { carryMul } from './style.js';
 
 export const DT = 1 / 120, G = 9.81, CUP_R = 0.2;
 const DRAG = 0.0034, LIFT = 0.0019;
@@ -151,7 +152,7 @@ for (const id of ['driver', 'iron', 'wedge']) tableOf(id);
 export function speedFor(id, carry, sig) { const t = tableOf(id, sig); for (let i = 1; i < t.length; i++) if (t[i] >= carry) return (i - 1 + (carry - t[i - 1]) / (t[i] - t[i - 1])) * 2; return 110; }
 export const puttSpeed = (dist) => Math.sqrt(2 * SURF.green.mu * G * Math.max(0.02, dist));
 
-// shot: {club, power(0..1.15), aim(rad), spinY(-1 top..1 back), spinX, curve, range(putt metres at 100%), sig(a Signature Shot's id, never a putt)}
+// shot: {club, power(0..1.15), aim(rad), spinY(-1 top..1 back), spinX, curve, range(putt metres at 100%), sig(a Signature Shot's id, never a putt), style(hana or daichi, never a putt)}
 export function launch(b, W, shot) {
   const c = CLUBS[shot.club], surf = W.surface(b.x, b.z), s = SURF[surf];
   b.t = 0; b.hits = null; b.bounces = 0; b.pinHit = false; b.lip = false; b.result = null; b.crater = null; b.pulled = 0;
@@ -164,7 +165,7 @@ export function launch(b, W, shot) {
     return b;
   }
   let lie = s.lie; if (surf === 'sand' && shot.club === 'wedge') lie = 0.9; if (shot.club === 'driver' && surf !== 'fairway') lie *= 0.8;
-  const v = speedFor(shot.club, Math.max(1, c.carry * shot.power * lie * (sig ? sig.boost : 1)), sig);
+  const v = speedFor(shot.club, Math.max(1, c.carry * shot.power * lie * (sig ? sig.boost : 1) * carryMul(shot)), sig);
   const a = ((c.loft * (sig ? sig.loft : 1) + (shot.spinY || 0) * -2.5) * Math.PI) / 180;
   b.vx = sx * v * Math.cos(a); b.vz = sz * v * Math.cos(a); b.vy = v * Math.sin(a);
   b.back = c.spin * (surf === 'fairway' || surf === 'green' ? 1 : 0.55) + (shot.spinY || 0) * 0.75;
