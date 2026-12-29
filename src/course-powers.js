@@ -67,7 +67,10 @@ export class SpiritFx {
         float band(float d,float w){ float f=fwidth(d)*.75+.0001; return 1.-smoothstep(w-f,w+f,abs(d)); }
         void main(){ float r=length(q),R=uD.y,k=r/R,an=atan(q.y,q.x),a=0.; vec3 c=uC;
           if(uD.x<.5){ float arm=fract(an*.4774648-log(k+.08)*.9+uTime*.55),cut=smoothstep(.0,.06,arm)*(1.-smoothstep(.34,.42,arm)); float pull=fract(k*2.6+uTime*.5); // three arms winding in, over rings that sink to the centre
-            a=cut*.42*smoothstep(1.,.72,k)*smoothstep(.02,.2,k)+(1.-smoothstep(.0,.16,abs(pull-.5)))*.22*(1.-k)+(1.-smoothstep(.0,.9,k))*.34; a=max(a,band(r-R*.965,.09)*.6*step(.35,fract(an*2.546+uTime*.12))); c=mix(uC2,uC,smoothstep(.15,.8,k)); c=mix(c,vec3(.8,1.,1.),cut*.35*(1.-k)); }
+            float crest=smoothstep(.33,.385,arm)*(1.-smoothstep(.4,.46,arm)),in_=smoothstep(1.,.74,k)*smoothstep(.07,.2,k);
+            c=mix(vec3(.035,.02,.13),uC2*.8,smoothstep(.1,.75,k)); a=.8*(1.-smoothstep(.12,1.,k)); // a basin that darkens to a black eye
+            c=mix(c,uC,cut*.7*in_); a=max(a,cut*.62*in_); float rg=(1.-smoothstep(.0,.13,abs(pull-.5)))*(1.-k)*in_; c=mix(c,uC,rg*.45); c=mix(c,vec3(.82,1.,1.),crest*in_*.95); a=max(a,crest*in_*.9); // lit crests on the arms
+            float eye=band(r-R*.085,.05+.03*sin(uTime*3.)); c=mix(c,vec3(.6,.95,1.),eye); a=max(a,eye*.9); float rim=band(r-R*.965,.08)*step(.35,fract(an*2.546+uTime*.12)); c=mix(c,uC,rim); a=max(a,rim*.8); }
           else if(uD.x<1.5){ float wob=(vn(vW.xz*1.1)-.5)*.5,in_=uD.w-.35,out_=R-.15+wob; float m=smoothstep(in_,in_+.35,r)*(1.-smoothstep(out_-.08,out_+.08,r)); float bub=step(.72,vn(vW.xz*2.3+vec2(uTime*.16,-uTime*.1))); c=mix(uC2,uC,bub*.45); a=m*.72; float rim=band(r-out_,.07)*(.55+.45*sin(an*5.+uTime*1.6)); c=mix(c,vec3(1.,.87,.42),rim); a=max(a,rim*.8); } // dark, slow mud with a gold lip
           else if(uD.x<2.5){ float t=uD.w,e=1.-pow(1.-clamp(t/.9,0.,1.),3.); for(int i=0;i<3;i++){ float w=R*e*(1.-.24*float(i)); a=max(a,band(r-w,.2*(1.-e)+.03)*(1.-clamp(t/.95,0.,1.))); } // tremor rings, then cooling cracks
             float n=an*1.27324+vn(q*1.7)*1.1,cr=band(abs(fract(n)-.5)*r*1.3,.05+.05*(1.-k))*step(.18,r)*(1.-smoothstep(R*.22,R*.36,r)); a=max(a,cr*.85*clamp(t*8.,0.,1.)); c=mix(uC,uC2,clamp(a-.4,0.,1.)); }
@@ -76,7 +79,7 @@ export class SpiritFx {
     const disc = (kind, c, c2) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(polar.length * 1.5), 3)); g.setAttribute('off', new THREE.BufferAttribute(new Float32Array(polar.length), 2)); g.setIndex(ix); const m = new THREE.Mesh(g, mat()); m.material.uniforms.uD.value.x = KIND[kind]; m.material.uniforms.uC.value.set(c); m.material.uniforms.uC2.value.set(c2); m.frustumCulled = false; m.renderOrder = 2; m.visible = false; this.group.add(m); return m; };
     this.wells = Array.from({ length: WELLS }, () => disc('well', '#35c3c9', '#3a2f9e')); this.mires = Array.from({ length: BLOOMS }, () => disc('mire', '#a8752f', '#5b3a22')); this.tremor = disc('quake', '#ffa62e', '#fff0b8'); this.circle = disc('sig', '#ff8fc0', '#ffffff');
     // The veil: a ring of low banks round the target, and a few drifting across the line. Shared with the hole's own haze shader.
-    const A = (this.veil = new Aura()); this.banks = Array.from({ length: 13 }, (_, i) => { const far = i < 8; A.add({ x: 0, y: 0, z: 0, w: far ? 9 : 5.5, h: far ? 2.6 : 1.5, c: i % 2 ? '#b9c0ff' : '#e6e4ff', a: far ? 0.62 : 0.4, kind: 'mist', near: far ? 7 : 3 }); return { a: (i / 8) * Math.PI * 2, far, k: (i - 8) / 5 }; });
+    const A = (this.veil = new Aura()); this.banks = Array.from({ length: 13 }, (_, i) => { const far = i < 8; A.add({ x: 0, y: 0, z: 0, w: far ? 13 : 8.5, h: far ? 3.6 : 2, c: i % 2 ? '#b3b8ff' : '#efecff', a: far ? 0.9 : 0.68, kind: 'mist', near: far ? 7 : 3.5 }); return { a: (i / 8) * Math.PI * 2, far, k: (i - 8) / 5 }; });
     this.group.add((this.mistMesh = A.build())); this.mistMesh.visible = false;
   }
   drape(m, T, x, z, r, z3, w = 0) {

@@ -32,7 +32,21 @@ function drawFace(g, look, mood, blink) {
   if (mood === 'sad' || mood === 'shock') { g.fillStyle = '#7fd4ff'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(206, 66); g.quadraticCurveTo(222, 92, 206, 98); g.quadraticCurveTo(190, 92, 206, 66); g.fill(); g.stroke(); }
 }
 
-const X = v(1), Y = v(0, 1), T1 = v(), T2 = v(), T3 = v(), Q1 = new THREE.Quaternion();
+const X = v(1), Y = v(0, 1), T1 = v(), T2 = v(), T3 = v(), TX = v(), M1 = new THREE.Matrix4(), Q0 = new THREE.Quaternion();
+// Local frame of a club: +Y up the shaft to the butt, +X out of the face toward the target, +Z out to the toe.
+const cube = (x, y, z) => new THREE.BoxGeometry(x, y, z), rod = (a, b, h) => new THREE.CylinderGeometry(a, b, h, 8);
+const blade = (thick, heel, toe, len) => { const g = cube(thick, 1, len), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getZ(i) / len + 0.5; p.setY(i, p.getY(i) > 0 ? lerp(heel, toe, t) : t * 0.012); } g.computeVertexNormals(); return g; };
+const iron = (loft, heel, toe, len, c) => [{ g: blade(0.02, heel, toe, len), p: [0, -0.012, len * 0.42], r: [0, 0, loft], c }, { g: blade(0.012, heel * 0.42, toe * 0.4, len * 0.86), p: [-0.012, -0.01, len * 0.42], r: [0, 0, loft], c: '#8d96b4' }, { g: rod(0.0125, 0.014, 0.07), p: [0, 0.03, 0], c }];
+const HEADS = {
+  driver: () => { const g = new THREE.SphereGeometry(1, 20, 14), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, Math.min(p.getX(i), 0.42)); g.computeVertexNormals(); return [{ g, s: [0.088, 0.046, 0.088], p: [-0.024, 0.022, 0.05], c: '#ff4f6d', c2: '#a81f48' }, { g: cube(0.008, 0.052, 0.112), p: [0.0135, 0.02, 0.05], c: '#eef2fb' }, { g: rod(0.0125, 0.016, 0.07), p: [0, 0.05, 0.004], c: '#2b2440' }, { g: cube(0.05, 0.006, 0.012), p: [-0.03, 0.067, 0.05], c: '#ffffff' }]; },
+  iron: () => iron(0.32, 0.04, 0.088, 0.112, '#e6edf8'), wedge: () => iron(0.72, 0.05, 0.102, 0.116, '#ffe08a'),
+  putter: () => [{ g: cube(0.026, 0.036, 0.15), p: [0.002, 0.004, 0.045], c: '#9ff0ff' }, { g: cube(0.05, 0.016, 0.1), p: [-0.034, -0.005, 0.045], c: '#58b4d8' }, { g: cube(0.05, 0.004, 0.012), p: [-0.034, 0.005, 0.045], c: '#ffffff' }, { g: rod(0.0115, 0.0125, 0.06), p: [0, 0.035, 0.012], c: '#e6edf8' }],
+};
+// Four fingers rolled over the grip and a thumb laid down it. Same frame as the club.
+function fist(B) {
+  const P = [{ g: new THREE.SphereGeometry(1, 12, 9), s: [0.041, 0.05, 0.039], p: [-0.004, 0, -0.008] }]; for (let i = 0; i < 4; i++) P.push({ g: new THREE.SphereGeometry(1, 8, 6), s: [0.031 - Math.abs(i - 1.2) * 0.002, 0.0135, 0.021], p: [0.004, 0.034 - i * 0.0225, 0.026] });
+  P.push({ g: new THREE.SphereGeometry(1, 8, 6), s: [0.014, 0.031, 0.015], r: [0.12, 0, 0.1], p: [0.031, -0.022, -0.002] }); return merge(P).scale(B, B, B);
+}
 export class Golfer {
   constructor(name) {
     const L = (this.L = LOOKS[name]); this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
@@ -77,12 +91,12 @@ export class Golfer {
     P.neck = this.seg(0.05 * B * B, 0.05 * B * B, mt(L.skin));
     // limbs
     P.ua = [0, 1].map(() => this.seg(0.052 * B, 0.043 * B, mt(L.skin))); P.sl = [0, 1].map(() => this.seg(0.076 * B, 0.07 * B, mt(L.yoke || L.top))); P.fa = [0, 1].map(() => this.seg(0.043 * B, 0.034 * B, mt(L.skin))); if (big) P.wb = [0, 1].map(() => this.seg(0.049, 0.049, mt(L.trim)));
-    P.hand = [0, 1].map((i) => { const h = I(new THREE.SphereGeometry(0.048 * B, 12, 10), mt(i ? '#ffffff' : L.skin)); this.body.add(h); return h; });
-    P.th = [0, 1].map(() => this.seg(fem ? 0.082 : 0.09 * B, 0.062 * B, mt(fem ? L.skin : L.bottom))); P.sh = [0, 1].map(() => this.seg(0.062 * B, 0.042 * B * B, mt(L.sock))); P.kn = [0, 1].map(() => { const m = I(new THREE.SphereGeometry(0.062 * B, 12, 10), mt(fem ? L.skin : L.bottom), 1.2); this.body.add(m); return m; });
+    P.hand = [0, 1].map((i) => { const h = I(fist(B), mt(i ? '#ffffff' : L.skin), 1.5); this.body.add(h); return h; });
+    P.th = [0, 1].map(() => this.seg(fem ? 0.082 : 0.09 * B, 0.062 * B, mt(fem ? L.skin : L.bottom))); P.sh = [0, 1].map(() => this.seg(0.062 * B, 0.042 * B * B, mt(L.sock))); P.kn = [0, 1].map(() => { const m = I(new THREE.SphereGeometry(0.0655 * B, 12, 10), mt(fem ? L.skin : L.bottom), 1.2); this.body.add(m); return m; });
     P.foot = [0, 1].map(() => { const g = new THREE.SphereGeometry(0.075, 14, 10).scale(0.85 * B, 0.72, 1.7).translate(0, 0.045, 0.05), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setY(i, 0); g.computeVertexNormals(); const f = I(g, mt(L.shoe)); this.body.add(f); return f; });
     // club
-    const C = (P.club = new THREE.Group()); this.body.add(C); this.shaft = I(new THREE.CylinderGeometry(0.009, 0.007, 1, 6).translate(0, -0.5, 0), mt('#e8eef8'), 1); C.add(this.shaft); C.add(I(new THREE.CylinderGeometry(0.016, 0.013, 0.26, 8).translate(0, 0.02, 0), mt('#2b2440'), 1));
-    this.heads = { driver: I(new THREE.SphereGeometry(0.075, 14, 10).scale(0.85, 0.62, 1.15).translate(0, 0.02, 0.055), mt('#ff4f6d', { spec: 1 })), iron: I(new THREE.BoxGeometry(0.022, 0.075, 0.105).translate(0, 0.02, 0.05), mt('#dfe8f5', { spec: 1 })), wedge: I(new THREE.BoxGeometry(0.026, 0.092, 0.11).rotateZ(-0.6).translate(0, 0.025, 0.05), mt('#ffe08a', { spec: 1 })), putter: I(new THREE.BoxGeometry(0.03, 0.035, 0.15).translate(0, 0.0, 0.05), mt('#9ff0ff', { spec: 1 })) }; for (const k in this.heads) C.add(this.heads[k]);
+    const C = (P.club = new THREE.Group()); this.body.add(C); this.shaft = I(new THREE.CylinderGeometry(0.009, 0.007, 1, 6).translate(0, -0.5, 0), mt('#e8eef8'), 1); C.add(this.shaft); C.add(I(new THREE.CylinderGeometry(0.017, 0.013, 0.27, 8).translate(0, -0.105, 0), mt('#2b2440'), 1)); // the butt ends just above the top hand, clear of the forearm
+    this.heads = Object.fromEntries(Object.entries(HEADS).map(([k, f]) => [k, I(merge(f()), mt('#ffffff', { vc: 1, spec: 1, metal: k === 'driver' ? 0 : 1 }), 1.7)])); for (const k in this.heads) C.add(this.heads[k]);
     this.clubLen = 0.95; this.setClub('driver');
     // stencil planar shadow
     this.shU = { uG: { value: v(0, 0, 0) }, uN: { value: v(0, 1, 0) } }; this.shadow = [];
@@ -90,7 +104,7 @@ export class Golfer {
     const src = []; this.root.traverse((o) => { if (o.isMesh && o.userData.ink) src.push(o); }); for (const o of src) { const s = new THREE.Mesh(o.geometry, sm); s.frustumCulled = false; s.renderOrder = 1; o.add(s); }
     this.mood = ''; this.setMood('calm'); this.pose = { swing: 0, putt: 0, react: null, rt: 0 }; this.t = Math.random() * 9; this.sw = 0; this.blinkT = 2; this.reactW = 0; this.idle = 1; this.update(0.016);
   }
-  seg(r0, r1, mat) { const g = new THREE.CapsuleGeometry(1, 1, 5, 12); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), top = y > 0, R = top ? r1 : r0, cy = top ? 0.5 : -0.5; p.setXYZ(i, p.getX(i) * R, cy + (y - cy) * 0.0001 + (top ? 0.5 : 0) * 0, p.getZ(i) * R); } /* caps handled by overlap */ g.dispose(); const c = new THREE.CylinderGeometry(r1, r0, 1, 12, 1); const m = inked(c, mat, 1.95, 0.031, '#2b1a33'); m.userData.caps = [r0, r1].map((r) => { const s = inked(new THREE.SphereGeometry(r, 12, 9), mat, 1.95, 0.031, '#2b1a33'); this.body.add(s); return s; }); this.body.add(m); return m; }
+  seg(r0, r1, mat) { const g = new THREE.CapsuleGeometry(1, 1, 5, 12); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), top = y > 0, R = top ? r1 : r0, cy = top ? 0.5 : -0.5; p.setXYZ(i, p.getX(i) * R, cy + (y - cy) * 0.0001 + (top ? 0.5 : 0) * 0, p.getZ(i) * R); } /* caps handled by overlap */ g.dispose(); const c = new THREE.CylinderGeometry(r1, r0, 1, 12, 1, true); /* open: end discs would ink a dotted seam round every joint */ const m = inked(c, mat, 1.95, 0.031, '#2b1a33'); m.userData.caps = [r0, r1].map((r) => { const s = inked(new THREE.SphereGeometry(r, 12, 9), mat, 1.95, 0.031, '#2b1a33'); this.body.add(s); return s; }); this.body.add(m); return m; }
   link(m, a, b) { m.position.copy(a).add(b).multiplyScalar(0.5); T1.copy(b).sub(a); const l = T1.length() || 1e-4; m.quaternion.setFromUnitVectors(Y, T1.divideScalar(l)); m.scale.set(1, l, 1); m.userData.caps[0].position.copy(a); m.userData.caps[1].position.copy(b); }
   ik(a, c, l1, l2, hint, out) { T1.copy(c).sub(a); let d = T1.length(); const mx = (l1 + l2) * 0.999; if (d > mx) { c.copy(a).addScaledVector(T1, mx / d); d = mx; T1.copy(c).sub(a); } T1.divideScalar(d || 1); const x = clamp((l1 * l1 - l2 * l2 + d * d) / (2 * d), -l1, l1), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)); T2.copy(hint).addScaledVector(T1, -hint.dot(T1)).normalize(); return out.copy(a).addScaledVector(T1, x).addScaledVector(T2, h); }
   setClub(id) { this.club = id; for (const k in this.heads) this.heads[k].visible = k === id; this.clubLen = { driver: 1.08, iron: 0.95, wedge: 0.88, putter: 0.84 }[id]; const L = this.clubLen; this.shaft.scale.y = L; for (const k in this.heads) this.heads[k].position.y = -L; }
@@ -126,7 +140,7 @@ export class Golfer {
     const hands = C.clone().addScaledVector(dir(a), Rh * (1 - 0.12 * (s < 0 ? bk : th))), cd = dir(a + cock); hands.z += 0.05 * bk; hands.y -= 0.03 * bk;
     if (s === 0 || Math.abs(s) < 0.02) { hands.x += wag * 0.004; }
     // at address fix club length by aiming head at ball
-    const toBall = v(wag * 0.02 * (putt ? 0.3 : 1), 0.02, ballZ).sub(hands), near = 1 - smooth(0, 0.28, Math.abs(s)); cd.lerp(toBall.normalize(), near * (putt ? 0.4 : 1)).normalize();
+    const toBall = v((putt ? -0.17 : -0.082) + wag * 0.02 * (putt ? 0.3 : 1), 0.02, ballZ - 0.05).sub(hands), near = 1 - smooth(0, 0.28, Math.abs(s)); cd.lerp(toBall.normalize(), near * (putt ? 0.4 : 1)).normalize();
     // reaction targets
     const rh = v(-0.24, chest.y - 0.42, 0.12), lh = v(0.25, chest.y - 0.42, 0.12); let rcd = v(-0.25, -1, 0.15).normalize();
     if (rn === 'cheer') { lh.set(0.26, chest.y + 0.52 + Math.sin(p.rt * 14) * 0.05, 0.14); rh.set(-0.34, chest.y - 0.1, 0.25); rcd.set(-0.4, 1, 0.1).normalize(); } else if (rn === 'sad') { lh.set(0.16, chest.y - 0.5, 0.2); rh.set(-0.18, chest.y - 0.5, 0.2); } else if (rn === 'think') { lh.set(0.05, chest.y + 0.12, 0.25); rh.set(-0.22, chest.y - 0.36, 0.16); } else if (rn === 'shiver') { lh.set(-0.13, chest.y - 0.05, 0.2); rh.set(0.13, chest.y - 0.12, 0.21); rcd.set(0.2, -1, 0.1).normalize(); } else if (rn === 'point') { lh.set(0.62, chest.y + 0.12, 0.2); }
@@ -138,7 +152,9 @@ export class Golfer {
       if (!i && !putt) { heel = smooth(0.25, 1, th) * rs; f.y += heel * 0.12; f.x += heel * 0.05; f.z += heel * 0.03; fy = lerp(-0.25, 1.3, heel); }
       const kn = this.ik(hj, f, 0.42, 0.42, v(sd * 0.18 + (i ? 0 : heel), 0, 1), T3).clone(); this.link(P.th[i], hj, kn); this.link(P.sh[i], kn, f); P.kn[i].position.copy(kn); P.foot[i].position.set(f.x, f.y - 0.07 - heel * 0.03, f.z); P.foot[i].rotation.set(heel * 0.95, fy, 0, 'YXZ');
     }
-    P.club.position.copy(hands).lerp(rh, R).addScaledVector(cd, -0.08 * rs); T1.copy(cd).lerp(rcd, R).normalize(); P.club.quaternion.setFromUnitVectors(T2.set(0, -1, 0), T1); if (!putt) { Q1.setFromAxisAngle(T1, -a * 0.0); P.club.quaternion.premultiply(Q1); }
+    P.club.position.copy(hands).lerp(rh, R).addScaledVector(cd, -0.08 * rs); T1.copy(cd).lerp(rcd, R).normalize(); // The toe points square off the swing plane at the ball and rolls up as the wrists turn, both ways.
+    const roll = putt ? 0 : smooth(0.08, 0.55, Math.abs(s)) * 1.3 * rs; T2.set(0, E.z + roll, -E.y).addScaledVector(T1, -T2.dot(T1)).normalize(); T3.copy(T1).negate(); TX.crossVectors(T3, T2); P.club.quaternion.setFromRotationMatrix(M1.makeBasis(TX, T3, T2));
+    P.hand[0].quaternion.copy(P.club.quaternion); P.hand[1].quaternion.copy(P.club.quaternion).slerp(Q0.identity(), R);
     this.headLocal = P.club.position.clone().addScaledVector(T1, this.clubLen);
     if (this.tail) { const w = U.uWind.value, gust = Math.min(1, w.length() / 12), yaw = this.root.rotation.y, lx = w.x * Math.cos(yaw) - w.y * Math.sin(yaw), lz = w.x * Math.sin(yaw) + w.y * Math.cos(yaw); this.tailSeg.forEach((q, i) => { q.rotation.x = (i ? 0.05 : 0.6) - lz * 0.018 + Math.sin(t * (2.2 + gust * 5) - i * 0.7) * (0.05 + gust * 0.1) - P.head.rotation.x * (i ? 0 : 0.7); q.rotation.z = lx * 0.03 + Math.sin(t * 1.9 - i * 0.6) * 0.06; }); }
     if (this.band) { const w = U.uWind.value, gust = Math.min(1, w.length() / 12), yaw = this.root.rotation.y, lx = w.x * Math.cos(yaw) - w.y * Math.sin(yaw), lz = w.x * Math.sin(yaw) + w.y * Math.cos(yaw); for (const q of this.bandSeg) { const { s, i } = q.userData; q.rotation.x = (i ? 0.06 : 0.55 - P.head.rotation.x * 0.7) - lz * 0.02 + Math.sin(t * (2.6 + gust * 6) - i * 0.9 + s) * (0.07 + gust * 0.14); q.rotation.z = (i ? 0 : s * 0.28) + lx * 0.03 + Math.sin(t * 2.1 - i * 0.7 + s) * 0.06; } }

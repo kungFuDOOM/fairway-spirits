@@ -23,9 +23,9 @@ function terrainMat(T, th, shadowTex) {
       cR1: c(th.rough[0]), cR2: c(th.rough[1]), cF1: c(th.fair[0]), cF2: c(th.fair[1]), cG1: c(th.green[0]), cG2: c(th.green[1]), cFr: c(th.fringe), cS1: c(th.sand[0]), cS2: c(th.sand[1]), cK1: c(th.rock[0]), cK2: c(th.rock[1]), cSh: c(th.shore), cL: c(th.line), cA: c(th.accent), cBk: c(th.bank || '#000'), cLp: { value: th.lamp ? col(th.lamp[0]).multiplyScalar(th.lamp[1]) : col('#000') }, uClouds: { value: th.caustic || T.hole.id === 'glow' ? 0 : th.ice ? 0.45 : 1 },
       uBk: v4(8), uPt: v4(6), uDc: v4(4), uDcC: { value: Array.from({ length: 4 }, () => new THREE.Vector4(1, 1, 1, 0)) }, uOb: { value: T.hole.ob }, uLevel: { value: T.level }, uGrid: { value: 0 }, uNb: { value: 0 }, uNp: { value: 0 }, uBurst: { value: new THREE.Vector4(0, 0, -9, 0) }, uBurstC: { value: col('#fff') }, uPin: { value: new THREE.Vector2(T.pin.x, T.pin.z) },
     },
-    vertexShader: `${GLSL} varying vec3 vW,vN; void main(){ vW=position; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
+    vertexShader: `${GLSL} attribute float rise; varying vec3 vW,vN; varying float vR; void main(){ vW=position; vN=normal; vR=rise; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
     fragmentShader: /* glsl */ `${GLSL}
-      uniform sampler2D uSdf,uShad;uniform vec4 uOrg;uniform vec2 uRes,uPin;uniform vec3 cR1,cR2,cF1,cF2,cG1,cG2,cFr,cS1,cS2,cK1,cK2,cSh,cL,cA,cBk,cLp;uniform float uClouds;uniform vec4 uBk[8],uPt[6],uDc[4],uDcC[4];uniform float uOb,uLevel,uGrid,uNb,uNp;uniform vec4 uBurst;uniform vec3 uBurstC;varying vec3 vW,vN;
+      uniform sampler2D uSdf,uShad;uniform vec4 uOrg;uniform vec2 uRes,uPin;uniform vec3 cR1,cR2,cF1,cF2,cG1,cG2,cFr,cS1,cS2,cK1,cK2,cSh,cL,cA,cBk,cLp;uniform float uClouds;uniform vec4 uBk[8],uPt[6],uDc[4],uDcC[4];uniform float uOb,uLevel,uGrid,uNb,uNp;uniform vec4 uBurst;uniform vec3 uBurstC;varying vec3 vW,vN;varying float vR;
       float edge(float s,float w){ float f=fwidth(s)*.75+.0001; return 1.-smoothstep(w-f,w+f,abs(s)); }
       float fill(float s){ float f=fwidth(s)*.75+.0001; return 1.-smoothstep(-f,f,s); }
       float cut(float s,float m){ float f=fwidth(s)*.75+.001; return smoothstep(m-f,m+f,s); }
@@ -52,7 +52,7 @@ function terrainMat(T, th, shadowTex) {
       // overgrowth patches
       float pt=1e3; for(int i=0;i<6;i++){ if(float(i)>=uNp)break; vec4 b=uPt[i]; if(b.w>.01)pt=min(pt,length(p-b.xy)-b.z*b.w+(n2-.5)*2.2); }
       // fairway stripes
-      float st=step(.5,fract((p.y+p.x*.45)/15.)); vec3 fc=mix(cF1,cF2,st); if(nearK>0.)fc*=1.+(vn(p*2.7)-.5)*.05*nearK;
+      float sq=(p.y+p.x*.45)/15.,sw=fwidth(sq)*1.5+.0004,st=clamp((abs(fract(sq+.25)-.5)-.25)/sw+.5,0.,1.); vec3 fc=mix(cF1,cF2,st); if(nearK>0.)fc*=1.+(vn(p*2.7)-.5)*.05*nearK; fc*=1.+(st*2.-1.)*dot(ray.xz/dist,vec2(.41,.912))*.035; // mown nap: stripes trade light and dark as you turn
       if(dist<24.&&fw<.5){ vec2 q=vec2(p.x*.91-p.y*.41,p.x*.41+p.y*.91)*vec2(5.6,2.1); q.y+=h21(vec2(floor(q.x),2.)); float r=h21(floor(q)); vec2 f=fract(q)-.5; f.x+=(fract(r*31.)-.5)*.5; fc=mix(fc,mix(cF2*.88,min(cF1*1.1,vec3(1.)),step(.5,fract(r*7.))),step(.8,r)*smoothstep(.17,.09,abs(f.x))*smoothstep(.4,.26,abs(f.y))*.3*(1.-smoothstep(9.,24.,dist))); } // clipped blades, only underfoot
       float ff=fill(fw); c=mix(c,mix(cR1,cF2,.42),fill(fw-1.5)); c=mix(c,fc,ff); c=mix(c,cL,edge(fw,.09)*.75*(1.-smoothstep(90.,260.,dist)));
       if(pt<50.){ vec3 jc=mix(cR2*.74,cR1*.8,step(.5,vn(p*1.6))); c=mix(c,jc,fill(pt)); c=mix(c,cL*.7,edge(pt,.12)); }
@@ -70,9 +70,11 @@ function terrainMat(T, th, shadowTex) {
       float ob=min(fw,g)-uOb; c=mix(c,vec3(1.),edge(ob,.16)*step(.35,fract((p.x+p.y)*.16))*.85); c=mix(c,c*.86,step(0.,ob));
       // light
       float l=dot(N,uSun)*.5+.5; float lv=mix(l,relief,.65)+(n2-.5)*.05; float lit=cut(lv,.565),hi=cut(lv,.93)*(1.-sf)*(1.-fill(fw))*(1.-fill(g)); c=mix(c,min(c*1.09+.015,vec3(1.)),hi*.8);
-      vec2 tl=texture2D(uShad,(p-uOrg.xy)/uOrg.zw).rg; float ts=tl.r; float se=ts+(vn(p*2.2)-.5)*.14,sf2=clamp(fwidth(se)*.8,.02,.2); float sh=smoothstep(.5-sf2,.5+sf2,se);
+      vec3 tl=texture2D(uShad,(p-uOrg.xy)/uOrg.zw).rgb; float ts=tl.r; float se=ts+(vn(p*2.2)-.5)*.14,sf2=clamp(fwidth(se)*.8,.02,.2); float sh=smoothstep(.5-sf2,.5+sf2,se);
       for(int i=0;i<6;i++){ if(float(i)>=uNp)break; vec4 b=uPt[i]; if(b.w>.01){ vec2 o=p-b.xy+uSun.xz/uSun.y*4.5; sh=max(sh,fill(length(o)-b.z*.72*b.w+(n2-.5)*2.)); } }
       c=mix(c*mix(vec3(1.),uShade,.7),c,lit); c=mix(c,c*mix(vec3(1.),uShade,.7),sh*mix(.55,1.,lit));
+      { float up=clamp(vR,0.,1.),dn=clamp(-vR,0.,1.),k=1.-.75*fill(g); c=mix(c,c*mix(vec3(1.),uShade,.62),dn*.5*k); c=mix(c,min(c*1.12+uRim*.035,vec3(1.)),up*.7*k*lit); } // hollows gather shade, crowns catch the sun
+      c*=mix(vec3(1.),uShade*.72,tl.b*.62); // things sit in the ground, not on it
       c*=1.-uClouds*.13*smoothstep(.5,.72,vn(p*.011+vec2(uTime*.018,uTime*.011))+(vn(p*.05)-.5)*.16)*(1.-uRain); // cloud shadows, crossing slowly
       { vec3 rn=ray/dist; float gz=pow(1.-max(dot(N,-rn),0.),4.)*max(dot(normalize(rn.xz+1e-4),normalize(uLite.xz)),0.); c+=uLiteC*gz*.2*lit*(1.-sh)*max(max(ff,fill(g)),.45); } // low light skating over the grass
       c+=(c*1.5+.1)*cLp*tl.g*(1.-.4*rk)*(1.-.62*fill(g)); /* kept off the greens, so the cut still reads */ // lamplight, baked beside the shadows
@@ -127,7 +129,7 @@ function waterMat(T, th, sdf, sea, shadowTex, sky) {
       #else
       float e=clamp(px*sc*.9,.012,.09),ln=0.; vec2 d=vec2(1.);
       #ifndef CLOUDS // cloud banks stay soft, no ripples
-        if(dist<240.){ d=cell(p*sc+vec2(uTime*.06,uTime*.09)); float brk=smoothstep(.34,.6,vn(p*sc*.55+uTime*.09)); ln=(1.-smoothstep(.055*brk+.004-e,.055*brk+.004+e,d.y-d.x))*step(.02,brk); } // the web of light opens and closes
+        if(dist<240.){ vec2 wq=p*sc; wq+=(vec2(vn(wq*1.5+uTime*.13),vn(wq*1.5+19.-uTime*.11))-.5)*1.1+(vec2(vn(wq*4.3-uTime*.2),vn(wq*4.3+7.))-.5)*.22; /* bend the cells, or their edges read as cracked tile */ d=cell(wq+vec2(uTime*.06,uTime*.09)); float brk=smoothstep(.34,.6,vn(p*sc*.55+uTime*.09)); ln=(1.-smoothstep(.055*brk+.004-e,.055*brk+.004+e,d.y-d.x))*step(.02,brk); } // the web of light opens and closes
       #endif
       float k=vn(p*.06+uTime*.05)+vn(p*.021-uTime*.02)*.6,ke=clamp(px*.05,.01,.1); c=mix(a*.93,a,smoothstep(.55-ke,.55+ke,k)); c=mix(c,b,.45*smoothstep(.84-ke,.84+ke,k)); c=mix(c,b*1.12,(1.-smoothstep(.2,.24,d.x))*.35*(1.-smoothstep(60.,180.,dist))); c=mix(c,f,ln*(.6-.3*uNeon)*(1.-smoothstep(70.,240.,dist)));
       c=mix(c,b*1.15,smoothstep(.3,.5,vH)*.5);
@@ -140,7 +142,7 @@ function waterMat(T, th, sdf, sea, shadowTex, sky) {
       #endif
       float gl=step(.9,vn(vec2(p.x*.5+uTime*.22,p.y*2.3-uTime*.1)))*step(.55,vn(p*.11-uTime*.07)); c=mix(c,f,gl*.7*smoothstep(10.,26.,dist)*(1.-smoothstep(130.,320.,dist))); // flat sun glints
       // shore foam: breathing bands
-      float br=s-1.+sin(uTime*1.3+p.x*.1)*.25,fo=1.-smoothstep(1.05-se,1.05+se,br); float bw=.13+.1*vn(p*.45); float bd=1.-smoothstep(bw-se*.5,bw+se*.5,abs(s-3.2-sin(uTime*.9+p.y*.1)*.6)); c=mix(c,f,clamp(fo+bd*.7*step(.3,vn(p*.35+9.)),0.,1.)*mix(.92,.6,uNeon));
+      float br=s-1.+sin(uTime*1.3+p.x*.1)*.25,lace=vn(p*1.15+vec2(uTime*.16,-uTime*.11))*.62+vn(p*2.9-uTime*.13)*.38,fo=max(1.-smoothstep(-.78-se,-.78+se,br),smoothstep(-.05-se*.25,.05+se*.25,lace-mix(.34,.76,clamp((br+.8)/2.6,0.,1.)))*(1.-smoothstep(1.5,2.1,br))); float bw=.13+.1*vn(p*.45); float bd=1.-smoothstep(bw-se*.5,bw+se*.5,abs(s-3.2-sin(uTime*.9+p.y*.1)*.6)); c=mix(c,f,clamp(fo+bd*.7*step(.3,vn(p*.35+9.)),0.,1.)*mix(.92,.6,uNeon));
       #ifdef ICE
         if(s<5.){ float ie=s+(vn(p*.55)-.5)*2.6; float ic=1.-smoothstep(3.1-se,3.1+se,ie); vec2 q=cell(p*.33); float ck=1.-smoothstep(.02,.02+e*1.6,q.y-q.x); vec3 ih=mix(vec3(.93,.975,1.),vec3(.76,.89,.99),smoothstep(.5-ke,.5+ke,vn(p*.3+4.))); ih=mix(ih,a,ck*.42); c=mix(c,a*.62,(1.-smoothstep(3.42-se,3.42+se,ie))*.8); c=mix(c,ih,ic); } // shelf ice along the bank
       #endif
@@ -176,7 +178,7 @@ const setInst = (m, i, x, y, z, rot, sx, sy = sx) => { M4.compose(P3.set(x, y, z
 export class HoleScene {
   constructor(W) {
     this.W = W; const T = (this.T = W.T), H = W.hole, th = (this.th = THEMES[H.id]); applyTheme(th);
-    this.group = new THREE.Group(); this.r = rng(H.seed * 13); this.anim = []; this.aura = new Aura(); this.lights = []; this.placed = []; U.uMist.value.x = T.level;
+    this.group = new THREE.Group(); this.r = rng(H.seed * 13); this.anim = []; this.aura = new Aura(); this.lights = []; this.feet = []; this.placed = []; U.uMist.value.x = T.level;
     this.sky = makeSky(H.id, th); this.group.add(this.sky);
     this.buildTerrain(); this.buildWater(); this.buildOuter(); this.buildTrees(); this.buildTufts(); this.buildProps(); this.buildPin(); this.buildLights(); this.shadowTex.needsUpdate = true;
   }
@@ -193,7 +195,7 @@ export class HoleScene {
     for (let j = 0; j < T.nz; j++) for (let i = 0; i < T.nx; i++) { const k = j * T.nx + i; P[k * 3] = T.x0 + i * CELL; P[k * 3 + 1] = T.h[k]; P[k * 3 + 2] = T.z0 + j * CELL; }
     let q = 0; for (let j = 0; j < T.nz - 1; j++) for (let i = 0; i < T.nx - 1; i++) { const a = j * T.nx + i, b = a + 1, c = a + T.nx, e = c + 1; I[q++] = a; I[q++] = c; I[q++] = b; I[q++] = b; I[q++] = c; I[q++] = e; }
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g.setIndex(new THREE.BufferAttribute(I, 1));
-    this.normals([0, 0, T.nx - 1, T.nz - 1]);
+    this.normals([0, 0, T.nx - 1, T.nz - 1]); g.setAttribute('rise', new THREE.BufferAttribute(this.rise(), 1));
     this.tmat = terrainMat(T, th, tex); const m = this.add(new THREE.Mesh(g, this.tmat)); m.frustumCulled = false; this.tu = this.tmat.uniforms; this.terrainMesh = m;
   }
   normals(rc) {
@@ -203,6 +205,10 @@ export class HoleScene {
       n[k * 3] = x * l; n[k * 3 + 1] = l; n[k * 3 + 2] = z * l;
     }
     this.tgeo.attributes.normal.needsUpdate = true;
+  }
+  // How far each point stands above (+) or below (-) the ground around it, about -1 to 1. Read once: it only tints the light.
+  rise() {
+    const { h, nx, nz } = this.T, out = new Float32Array(nx * nz), at = (i, j) => h[clamp(j, 0, nz - 1) * nx + clamp(i, 0, nx - 1)]; for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { let s = 0; for (const [r, w] of [[4, 0.1], [9, 0.15]]) s += w * (at(i - r, j) + at(i + r, j) + at(i, j - r) + at(i, j + r)); out[j * nx + i] = clamp((h[j * nx + i] - s) / 1.7, -1, 1); } return out;
   }
   syncTerrain() {
     const rc = this.W.dirty; if (!rc) return; this.W.dirty = null; const T = this.T, P = this.tgeo.attributes.position;
@@ -250,6 +256,7 @@ export class HoleScene {
   cast(geo, x, z, rot = 0, s = 1, dy = 0) {
     const T = this.T, g = this.shadowG, k = this.pxm, u = U.uSun.value, c = Math.cos(rot) * s, n = Math.sin(rot) * s, P = geo.attributes.position, I = geo.index.array, X = new Float32Array(P.count * 2);
     for (let i = 0; i < P.count; i++) { const px = P.getX(i), pz = P.getZ(i), h = Math.max(0, P.getY(i) * s + dy) * 0.8; X[i * 2] = (x + px * c + pz * n - (u.x / u.y) * h - T.x0) * k; X[i * 2 + 1] = (z - px * n + pz * c - (u.z / u.y) * h - T.z0) * k; }
+    geo.boundingBox || geo.computeBoundingBox(); const bb = geo.boundingBox; this.feet.push([x, z, Math.min(9, Math.max(bb.max.x, bb.max.z) * s * 1.25)]);
     g.fillStyle = '#f00'; g.beginPath(); for (let i = 0; i < I.length; i += 3) { const a = I[i] * 2, b = I[i + 1] * 2, d = I[i + 2] * 2, w = (X[b] - X[a]) * (X[d + 1] - X[a + 1]) - (X[d] - X[a]) * (X[b + 1] - X[a + 1]); if (Math.abs(w) < 0.02) continue; const [e, f] = w > 0 ? [b, d] : [d, b]; g.moveTo(X[a], X[a + 1]); g.lineTo(X[e], X[e + 1]); g.lineTo(X[f], X[f + 1]); } g.fill();
   }
   // Every glowing prop lights the turf at its feet and wears a halo. The light sits at the middle of whatever is bright on the model.
@@ -260,7 +267,10 @@ export class HoleScene {
   shaft(x, y, d, w, h, c, a = 0.25, lean = 0, o = {}) { return this.aura.add({ x, y, z: -d, w, h, c, a, lean, kind: 'shaft', near: 9, ...o }); }
   buildLights() {
     const T = this.T, g = this.shadowG, k = this.pxm; g.save(); g.globalCompositeOperation = 'lighter';
-    for (const [x, z, r, a] of this.lights) { const X = (x - T.x0) * k, Z = (z - T.z0) * k, R = r * k, q = g.createRadialGradient(X, Z, 0, X, Z, R); for (const [t, v] of [[0, 0.62], [0.3, 0.4], [0.65, 0.12], [1, 0]]) q.addColorStop(t, `rgba(0,255,0,${v * a})`); g.fillStyle = q; g.fillRect(X - R, Z - R, R * 2, R * 2); } g.restore();
+    for (const [x, z, r, a] of this.lights) { const X = (x - T.x0) * k, Z = (z - T.z0) * k, R = r * k, q = g.createRadialGradient(X, Z, 0, X, Z, R); for (const [t, v] of [[0, 0.62], [0.3, 0.4], [0.65, 0.12], [1, 0]]) q.addColorStop(t, `rgba(0,255,0,${v * a})`); g.fillStyle = q; g.fillRect(X - R, Z - R, R * 2, R * 2); }
+    // blue: soft contact shade under every trunk and prop
+    const dab = canvasTex(64, 64, (d) => { const q = d.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, 'rgba(0,0,255,1)'); q.addColorStop(0.4, 'rgba(0,0,255,.62)'); q.addColorStop(1, 'rgba(0,0,255,0)'); d.fillStyle = q; d.fillRect(0, 0, 64, 64); }), spot = (x, z, r, a) => { g.globalAlpha = a; g.drawImage(dab.image, (x - r - T.x0) * k, (z - r - T.z0) * k, r * 2 * k, r * 2 * k); };
+    for (const t of this.W.trees) spot(t.x, t.z, t.R * 1.05, 0.62); for (const [x, z, r] of this.feet) spot(x, z, r, 0.8); g.restore();
     const m = this.aura.build(); if (m) this.add(m);
   }
   props(geo, list, w = 2.2) { // many of one thing in two draw calls: [[x, z, scale], ...]

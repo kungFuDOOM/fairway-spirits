@@ -297,12 +297,16 @@ export class Ribbon {
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('nxt', new THREE.BufferAttribute(this.nxt, 3)); g.setAttribute('side', new THREE.BufferAttribute(this.side, 1)); g.setAttribute('u', new THREE.BufferAttribute(this.u, 1)); g.setIndex(new THREE.BufferAttribute(ix, 1));
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, depthTest: o.depthTest ?? true, side: THREE.DoubleSide, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: { ...U, uCol: { value: col(o.color || '#fff') }, uCol2: { value: col(o.color2 || o.color || '#fff') }, uW: { value: o.w || 4 }, uMin: { value: o.min || 0.02 }, uDash: { value: o.dash || 0 }, uA: { value: o.alpha ?? 1 }, uFade: { value: o.fade ? 1 : 0 }, uEdge: { value: col(o.ink || '#000') }, uEdgeK: { value: o.ink ? 1 : 0 } },
-      vertexShader: `${GLSL} attribute vec3 nxt;attribute float side,u;uniform float uW,uMin,uFade;varying float vU,vS;
+      uniforms: { ...U, uCol: { value: col(o.color || '#fff') }, uCol2: { value: col(o.color2 || o.color || '#fff') }, uW: { value: o.w || 4 }, uMin: { value: o.min || 0.02 }, uDash: { value: o.dash || 0 }, uA: { value: o.alpha ?? 1 }, uFade: { value: o.fade ? 1 : 0 }, uEdge: { value: col(o.ink || '#000') }, uEdgeK: { value: o.ink ? 1 : 0 }, uSig: { value: 0 } },
+      vertexShader: `${GLSL} attribute vec3 nxt;attribute float side,u;uniform float uW,uMin,uFade,uSig;varying float vU,vS,vD;
         void main(){ vU=u;vS=side; vec4 a=viewMatrix*vec4(position,1.),b=viewMatrix*vec4(nxt,1.); vec2 d=b.xy/max(.1,-b.z)-a.xy/max(.1,-a.z); d=length(d)>1e-6?normalize(d):vec2(1,0);
-        float w=max(uMin,-a.z*uPx*uW)*(uFade>.5?mix(.15,1.,u):1.); a.xy+=vec2(-d.y,d.x)*side*w; gl_Position=projectionMatrix*a; }`,
-      fragmentShader: `${GLSL} uniform vec3 uCol,uCol2,uEdge;uniform float uDash,uA,uFade,uEdgeK;varying float vU,vS;
-        void main(){ float a=uA; if(uDash>0.){ float f=fract(vU*uDash-uTime*1.6); a*=smoothstep(0.,.08,f)*(1.-smoothstep(.58,.66,f)); } if(uFade>.5)a*=vU*vU; vec3 c=mix(uCol2,uCol,smoothstep(.35,.6,1.-abs(vS))); c=mix(c,uEdge,uEdgeK*smoothstep(.72,.8,abs(vS))*.85); a*=smoothstep(1.,mix(.8,.93,uEdgeK),abs(vS)); if(a<.01)discard; gl_FragColor=vec4(c,a); }`,
+        float w=max(uMin,-a.z*uPx*uW)*(uFade>.5?mix(.15,1.,u):1.)*(uSig>.5?1.-.55*smoothstep(.93,1.,u):1.); vD=-a.z; a.xy+=vec2(-d.y,d.x)*side*w; gl_Position=projectionMatrix*a; }`,
+      fragmentShader: `${GLSL} uniform vec3 uCol,uCol2,uEdge;uniform float uDash,uA,uFade,uEdgeK,uSig;varying float vU,vS,vD;
+        void main(){ float a=uA; if(uFade>.5)a*=smoothstep(1.2,7.,vD);
+          if(uSig>.5){ // a Signature Shot: white-hot core, two strands of colour wound round it (smooth wind for one hero, torn fire for the other), all burning away toward the tail
+            float r=abs(vS),t=uTime*(uSig>1.5?13.:9.),tear=uSig>1.5?(vn(vec2(vU*34.-t,vS*2.5))-.5)*.5:0.,ph=vU*58.-t,w=.17+.05*vU; float s1=1.-smoothstep(w*.55,w,abs(vS-.66*sin(ph)+tear)),s2=1.-smoothstep(w*.55,w,abs(vS+.66*sin(ph)-tear)); float fr1=smoothstep(-.5,.5,cos(ph)),st=max(s1*mix(.45,1.,fr1),s2*mix(1.,.45,fr1));
+            float core=1.-smoothstep(.08,.24,r+(1.-vU)*.14),glow=(1.-r)*(1.-r); vec3 k=mix(uCol2,uCol,st*.12); k=mix(k,vec3(1.),core); a*=max(core*smoothstep(.05,.6,vU),max(st*.92,glow*.6))*smoothstep(0.,.5,vU); if(a<.01)discard; gl_FragColor=vec4(k,a); return; }
+          if(uDash>0.){ float f=fract(vU*uDash-uTime*1.6); a*=smoothstep(0.,.08,f)*(1.-smoothstep(.58,.66,f)); } if(uFade>.5)a*=vU*vU; vec3 c=mix(uCol2,uCol,smoothstep(.35,.6,1.-abs(vS))); c=mix(c,uEdge,uEdgeK*smoothstep(.72,.8,abs(vS))*.85); a*=smoothstep(1.,mix(.8,.93,uEdgeK),abs(vS)); if(a<.01)discard; gl_FragColor=vec4(c,a); }`,
     });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = o.order ?? 5; this.set([]);
   }
