@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { Group, Mesh, Color, Vector4, BufferGeometry, BufferAttribute, ShaderMaterial, DoubleSide } from 'three';
 import { HOLES } from './holes.js';
 import { makeRound, loadBests, tuning, pickPower, golferRank, courseRank, evenish } from './course.js';
+import { canShuffle, shuffledPreview, shuffledRound } from './shuffle.js';
+import { readSave, writeSave, clearSave, resumeAt, roundFromSave } from './save.js';
 import { World, POWERS, POWER_IDS } from './world.js';
 import { DT, CLUBS, CLUB_IDS, SURF, makeBall, launch, step, simulate } from './physics.js';
 import { planShot, humanise, Spirit, castPower, harmDir, puttRange } from './ai.js';
@@ -46,9 +48,10 @@ export class Game {
     this.golfers = {}; for (const n of [...HEROES, 'ren']) { const g = (this.golfers[n] = new Golfer(n)); g.root.visible = false; this.scene.add(g.root); }
     this.meter = new SpiritMeter(); this.meterAt = []; this.deep = new Set();
     this.waits = []; this.t = 0; this.scale = 1; this.stop = 0; this.trauma = 0; this.shT = 0; this.lineK = 0; this.lineInk = 0; this.hc = null; this.cupT = null; this.lineGoal = 0; this.acc = 0; this.speed = 1; this.keys = {};
-    this.cp = V(0, 5, 10); this.cl = V(); this.fov = 50; this.camK = 4; this.rig = null; this.diff = store.get('fs-diff', 1); this.best = loadBests(store.get); this.round = makeRound(store.get('fs-holes', 9), store.get('fs-back', false)); this.ri = 0; const who = store.get('fs-golfer', ''); this.hero = this.ui.hero = HEROES.includes(who) ? who : HEROES[0]; this.state = 'boot'; this.ball = makeBall(); this.spinV = { x: 0, y: 0 }; this.g = { phase: 0, p: 0, lock: null, zone: 0.05, target: 1, dist: '', max: '', ticks: [] };
+    this.cp = V(0, 5, 10); this.cl = V(); this.fov = 50; this.camK = 4; this.rig = null; this.diff = store.get('fs-diff', 1); this.best = loadBests(store.get); this.shuffleOn = store.get('fs-shuffle', false) === true; const holes = store.get('fs-holes', 9); this.round = this.shuffleOn && canShuffle(holes) ? shuffledPreview(holes) : makeRound(holes, store.get('fs-back', false)); this.ri = 0; const who = store.get('fs-golfer', ''); this.hero = this.ui.hero = HEROES.includes(who) ? who : HEROES[0]; this.state = 'boot'; this.ball = makeBall(); this.spinV = { x: 0, y: 0 }; this.g = { phase: 0, p: 0, lock: null, zone: 0.05, target: 1, dist: '', max: '', ticks: [] };
     this.input(canvas); addEventListener('resize', () => this.resize()); if (window.visualViewport) visualViewport.addEventListener('resize', () => this.resize()); this.resize();
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing && !this.paused) this.pause(); if (audio.ctx) document.hidden ? audio.ctx.suspend() : audio.unlock(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing) this.keepRound(); if (document.hidden && this.playing && !this.paused) this.pause(); if (audio.ctx) document.hidden ? audio.ctx.suspend() : audio.unlock(); });
+    addEventListener('pagehide', () => this.keepRound());
   }
   // The meter lives in signatures.js; these are its two readings.
   get spirit() { return this.meter.value; } set spirit(v) { this.meter.value = v; }
@@ -158,12 +161,13 @@ export class Game {
     if (this.HS) this.HS.dispose(); this.hi = i; const h = HOLES[i], d = DIFF[this.diff], W = (this.W = new World(this.round.date ? this.round.holes[this.ri] : { ...h, wind: { angle: h.wind.angle + (Math.random() - 0.5) * 0.9, speed: h.wind.speed * d.wind } }));
     this.HS = new HoleScene(W); this.scene.add(this.HS.group); this.fx = new SpiritFx(FX_KIT); this.HS.group.add(this.fx.group); this.th = THEMES[h.id]; this.P.theme(this.th.amb, this.th.drift); this.P.p = []; this.form = h.spirit.form; this.ball = teeBall(W); this.trail.set([]); this.arc.set([]); this.flow.set([]); this.tr = []; this.ui.mapBase(W); this.r.compile(this.scene, this.cam);
   }
+  keepRound() { writeSave(store, this); }
   toTitle() {
-    leaveDaily(this); this.cancel(); this.playing = false; this.paused = false; this.mode = null; this.state = 'title'; audio.theme = 'title'; this.ui.show(false); if (!this.HS || this.hi !== 0 || this.W.bunkers.length || this.W.patches.length) this.loadHole(0);
+    this.keepRound(); leaveDaily(this); this.cancel(); this.playing = false; this.paused = false; this.mode = null; this.state = 'title'; audio.theme = 'title'; this.ui.show(false); if (!this.HS || this.hi !== 0 || this.W.bunkers.length || this.W.patches.length) this.loadHole(0);
     this.ball = teeBall(this.W); this.showHero(); this.titleT = 0; let snap = true; this.aim = 0;
     this.rig = (dt) => { this.titleT += dt; const a = Math.sin(this.titleT * 0.09) * 0.35 + 0.35, tall = this.W2 < this.H2; const R = tall ? 7.2 : 5.6, y = this.W.T.height(0, 0); const o = { p: V(Math.sin(a) * R + (tall ? 0 : -0.6), y + 1.5, Math.cos(a) * R), l: V(tall ? -0.6 : -2.9, y + (tall ? 0.1 : 0.15), -1.5), f: tall ? 50 : 40, k: snap ? 99 : 2 }; snap = false; return o; };
-    const st = { diff: this.diff, get muted() { return audio.muted; } }; this.ui.title(st); this.ui.round(this.round, this.best[this.round.id]); mountDaily(this);
-    this.ui.bind({ golfer: () => this.begin('golfer'), course: () => this.begin('course'), how: () => { this.ui.how('golfer', () => this.toTitle()); }, hero: (b) => this.pickHero(b.dataset.h), len: (b) => this.pickRound(+b.dataset.n, this.round.back || store.get('fs-back', false)), nine: (b) => this.pickRound(9, b.dataset.n === '1'), diff: (b) => { this.diff = +b.dataset.d; store.set('fs-diff', this.diff); audio.play('tap'); this.toTitleUI(st); }, snd: () => { audio.setMute(!audio.muted); this.ui.sound(audio.muted); this.toTitleUI(st); } });
+    const saved = readSave(store.get), st = { diff: this.diff, shuffle: this.shuffleOn, save: saved, get muted() { return audio.muted; } }; this.ui.title(st); this.ui.round(this.round, this.best[this.round.id]); mountDaily(this);
+    this.ui.bind({ golfer: () => this.begin('golfer'), course: () => this.begin('course'), cont: () => this.continueRound(), shuf: () => this.toggleShuffle(), how: () => { this.ui.how('golfer', () => this.toTitle()); }, hero: (b) => this.pickHero(b.dataset.h), len: (b) => this.pickRound(+b.dataset.n, this.round.back || store.get('fs-back', false)), nine: (b) => this.pickRound(9, b.dataset.n === '1'), diff: (b) => { this.diff = +b.dataset.d; store.set('fs-diff', this.diff); audio.play('tap'); this.toTitleUI(st); }, snd: () => { audio.setMute(!audio.muted); this.ui.sound(audio.muted); this.toTitleUI(st); } });
   }
   toTitleUI() { this.toTitle(); }
   showHero() { for (const n in this.golfers) this.golfers[n].root.visible = n === this.hero; const g = this.golfers[this.hero]; g.setClub('driver'); g.pose.swing = 0; g.react(null); g.setMood('happy'); this.placeGolfer(g, 0); return g; }
@@ -172,7 +176,8 @@ export class Game {
     const g = this.showHero(); g.react('cheer'); this.wait(1.1).then(() => g.react(null));
   }
   // The nine you last chose is remembered, even while another length is picked.
-  pickRound(len, back) { if (this.state !== 'title') return; audio.unlock(); audio.play('tap'); this.round = makeRound(len, back); store.set('fs-holes', this.round.len); if (len === 9) store.set('fs-back', this.round.back); this.ui.round(this.round, this.best[this.round.id]); }
+  pickRound(len, back) { if (this.state !== 'title') return; audio.unlock(); audio.play('tap'); this.round = this.shuffleOn && canShuffle(len) ? shuffledPreview(len) : makeRound(len, back); store.set('fs-holes', this.round.len); if (len === 9) store.set('fs-back', this.round.back); this.ui.round(this.round, this.best[this.round.id]); }
+  toggleShuffle() { if (this.state !== 'title') return; audio.unlock(); this.shuffleOn = !this.shuffleOn; store.set('fs-shuffle', this.shuffleOn); this.pickRound(this.round.len, this.round.back || store.get('fs-back', false)); }
   // The golfer on the tee speaks up: Ren when you are the Course, otherwise your own.
   voice(kind) { if (kind) audio.say(this.mode === 'course' ? 'ren' : this.hero, kind); }
   // A golfer answers the Course player's meddling once per shot, however much is cast before or during it. True the first time. (Ren's voice is rarer still: see ONCE in voice.js.)
@@ -180,13 +185,19 @@ export class Game {
   // Only golfers written as talkers use the player's speech bubble.
   talk(k, d = 2) { const l = LINES[this.hero][k]; if (this.mode === 'golfer' && CAST[this.hero].talks && l) this.ui.say('me', pick(l), d); }
   begin(mode) {
-    audio.unlock(); audio.play('power'); const go = () => { this.ui.closeScreen(); this.run(mode, 0); };
+    audio.unlock(); audio.play('power'); if (!this.round.date && this.shuffleOn && canShuffle(this.round.len)) this.round = shuffledRound(this.round.len); const go = () => { this.ui.closeScreen(); this.run(mode, 0); };
     this.cancel(); this.mode = mode; const seen = store.get('fs-seen', {}); if (!seen[mode]) { seen[mode] = 1; store.set('fs-seen', seen); this.ui.how(mode, go, 'Tee off'); } else go();
+  }
+  continueRound() {
+    const s = readSave(store.get); if (!s || this.state !== 'title') return; audio.unlock(); audio.play('power');
+    this.hero = this.ui.hero = s.hero; this.diff = s.diff; this.round = roundFromSave(s.round); this.rec = s.rec.map((r) => ({ ...r })); this.meterAt = [...s.meterAt]; this.meter.reset(s.spirit); this.stat = { ...s.stat }; this.cancel(); this.ui.closeScreen();
+    const at = resumeAt(s); if (at >= this.round.len) { this.mode = s.mode; this.ri = this.round.len - 1; this.me = this.golfers[s.mode === 'golfer' ? this.hero : 'ren']; this.loadHole(this.round.order ? this.round.order[this.ri] : this.round.from + this.ri); this.form = this.W.hole.spirit.form; this.finalResult(); return; }
+    this.run(s.mode, at, true);
   }
   async run(mode, from, keep) {
     this.cancel(); const tk = this.token; this.mode = mode; this.playing = true; this.paused = false; this.state = 'play'; if (!keep) { audio.newRound(); this.rec = []; this.meterAt = []; this.meter.reset(); } this.stat = this.stat && keep ? this.stat : { best: 0, perfect: 0, counters: 0, casts: 0, timed: 0, penal: 0 }; this.me = this.golfers[mode === 'golfer' ? this.hero : 'ren']; for (const g in this.golfers) this.golfers[g].root.visible = this.golfers[g] === this.me; this.ui.mode(mode); this.ui.closeScreen();
     for (let i = from; i < this.round.len; i++) {
-      this.ri = i; await this.playHole(this.round.order ? this.round.order[i] : this.round.from + i); if (tk !== this.token) return;
+      this.ri = i; this.keepRound(); await this.playHole(this.round.order ? this.round.order[i] : this.round.from + i); if (tk !== this.token) return;
       const next = await this.holeResult(i); if (tk !== this.token) return; if (next === 'again') i--;
     }
     this.finalResult();
@@ -399,10 +410,10 @@ export class Game {
     const R = this.round, H = R.holes, h = H[i], c = this.mode === 'course', s = this.strokes + (this.over === 1 && this.ball.result !== 'cup' ? 1 : 0), d = s - h.par, broke = this.over === 2; const rec = (this.rec[i] = { strokes: s, broke, over: this.over === 1 && this.ball.result !== 'cup', win: c ? (broke || this.over === 1 ? 1 : d < 0 ? -1 : 0) : 0 }); let head, who, mood, quote;
     if (c) { head = rec.win > 0 ? 'Course wins!' : rec.win < 0 ? 'Ren wins' : 'Halved'; who = rec.win < 0 ? 'ren' : 'spirit'; mood = rec.win < 0 ? 'happy' : rec.win > 0 ? 'power' : 'calm'; quote = rec.win > 0 ? (broke ? 'Ren sat down in the grass and refused to get up.' : `"${pick(LINES.spirit.win)}"`) : rec.win < 0 ? 'Ren tips the visor. "Nice try, grass."' : 'Par. Nobody bends today.'; }
     else { head = name(s, h.par).replace(/^DOUBLE$/, 'DOUBLE BOGEY'); who = this.hero; mood = d < 0 ? 'happy' : d === 0 ? 'calm' : 'sad'; const Q = LINES[this.hero].hole; quote = d < 0 ? Q.under(pick(LINES.spirit.lose)) : d === 0 ? Q.par() : Q.over(pick(LINES.spirit.win)); if (this.over === 4) rec.strokes = h.par + 4; }
-    this.paused = true; this.canResume = false; const last = i === R.len - 1, nx = H[i + 1], thru = this.rec.reduce((a, r, k) => a + r.strokes - H[k].par, 0), up = this.rec.reduce((a, r) => a + r.win, 0), stats = [c ? (up ? `${up > 0 ? 'Course' : 'Ren'} leads by ${Math.abs(up)}` : 'All square') : `${fmt(thru)} thru ${i + 1}`, nx ? `Next: ${nx.name}, par ${nx.par}` : `Round par ${R.par}`]; return new Promise((ok) => { const go = (v) => { this.paused = false; this.ui.closeScreen(); audio.play('tap'); ok(v); }; this.ui.result({ who, mood, form: this.form, head, quote, stats, card: this.ui.card(R, this.rec, this.mode, i), btns: [['again', 'Replay hole'], ['next', last ? 'Final results' : 'Next hole', 1]] }); this.ui.bind({ next: () => go('next'), again: () => { this.rec.length = i; go('again'); } }); });
+    this.paused = true; this.canResume = false; this.keepRound(); const last = i === R.len - 1, nx = H[i + 1], thru = this.rec.reduce((a, r, k) => a + r.strokes - H[k].par, 0), up = this.rec.reduce((a, r) => a + r.win, 0), stats = [c ? (up ? `${up > 0 ? 'Course' : 'Ren'} leads by ${Math.abs(up)}` : 'All square') : `${fmt(thru)} thru ${i + 1}`, nx ? `Next: ${nx.name}, par ${nx.par}` : `Round par ${R.par}`]; return new Promise((ok) => { const go = (v) => { this.paused = false; this.ui.closeScreen(); audio.play('tap'); ok(v); }; this.ui.result({ who, mood, form: this.form, head, quote, stats, card: this.ui.card(R, this.rec, this.mode, i), btns: [['again', 'Replay hole'], ['next', last ? 'Final results' : 'Next hole', 1]] }); this.ui.bind({ next: () => go('next'), again: () => { this.rec.length = i; this.keepRound(); go('again'); } }); });
   }
   finalResult() {
-    const c = this.mode === 'course', R = this.rec, S = this.stat, N = this.round, best = N.date ? NO_BEST : (this.best[N.id] ||= {}), end = wrapUp(this); this.playing = false; this.state = 'final'; let head, who, mood, quote, rank; const stats = [];
+    const c = this.mode === 'course', R = this.rec, S = this.stat, N = this.round, best = N.date ? NO_BEST : (this.best[N.id] ||= {}), end = wrapUp(this); this.playing = false; this.state = 'final'; if (!N.date && !this.pvp) clearSave(store); let head, who, mood, quote, rank; const stats = [];
     if (c) { const w = R.filter((r) => r.win > 0).length, l = R.filter((r) => r.win < 0).length; rank = courseRank(w, l, N.len); head = w > l ? 'The Course prevails!' : w === l ? 'All square' : 'Ren conquers you'; who = w >= l ? 'spirit' : 'ren'; mood = w > l ? 'power' : w === l ? 'calm' : 'happy'; quote = w > l ? 'Every blade of grass is laughing.' : w === l ? 'The turf nods. Ren nods back.' : 'A pin flag, a grin, and a long walk home for the grass.'; if (best.course == null || w > best.course) { best.course = w; stats.push('New best!'); } stats.push(`Powers cast: ${S.casts}`, `Perfect timings: ${S.timed}`, `Breakdowns: ${R.filter((r) => r.broke).length}`); }
     else { const d = R.reduce((a, r, i) => a + r.strokes - N.holes[i].par, 0), even = evenish(N.len); rank = golferRank(d, N.len); head = `Round: ${fmt(d)}`; who = this.hero; mood = d < 0 ? 'happy' : d <= even ? 'calm' : 'sad'; const Q = LINES[this.hero].round; quote = d < 0 ? Q.under : d <= even ? Q.even : Q.over; if (best.golfer == null || d < best.golfer) { best.golfer = d; stats.push('New best!'); } stats.push(`Longest drive: ${yards(S.best)}y`, `Perfect strikes: ${S.perfect}`, `Counters: ${S.counters}`, `Penalties: ${S.penal}`); }
     store.set('fs-bests', this.best); audio.play(rank < 'C' || rank === 'S' ? 'win' : 'lose'); if (rank < 'C' || rank === 'S') audio.play('cheer'); this.me.react(who === 'spirit' ? 'sad' : 'cheer'); this.rig = this.rigFace(); this.ui.result({ who, mood, form: this.form, head, quote, stats: [`Rank ${rank}`, N.label, `${DIFF[this.diff].name}`, ...stats, ...end.stats], card: this.ui.card(N, R, this.mode, -1), btns: [['title', 'Title'], ['swap', c ? 'Play as Golfer' : 'Play as Course'], ['again', 'Play again', 1]] });
