@@ -92,7 +92,7 @@ export class Duel {
     g.hero = g.ui.hero = T.hero; g.round = makeRound(T.len, T.back); g.diff = T.diff; this.world = null; this.m = new Match({ local: !!T.local, role: T.role, pars: g.round.holes.map((x) => x.par) }); this.done = false; g.run('golfer', 0); this.hud();
   }
   release() { const g = this.g; if (!g.pvp) return; for (const k in TAKEOVER) delete g[k]; g.pvp = null; Object.assign(g, this.kept); g.ui.hero = g.hero; this.m = null; this.world = null; this.step = null; this.turnId = null; this.locked = false; this.ui.hud(); }
-  leave() { this.tap(); this.hangUp(); this.release(); this.cleanUrl(); this.g.toTitle(); }
+  leave() { this.tap(); this.hangUp(); this.release(); this.g.playing = false; this.cleanUrl(); this.g.toTitle(); }
 
   // ================= A STROKE =================
   get online() { return !this.terms?.local; }
