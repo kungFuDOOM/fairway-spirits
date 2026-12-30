@@ -1,4 +1,5 @@
-// Film a trailer: node trailers/film.mjs <opening|villain|duel|pov|fighter|reborn|anime|henshin|stream> [portrait|landscape] [--still 1.2,3.4]
+// Film a trailer: node trailers/film.mjs <opening|villain|duel|pov|fighter|reborn|anime|henshin|stream> [portrait|landscape] [--still 1.2,3.4 | --sound]
+// --sound replaces only the soundtrack of a film that is already there.
 // Renders every frame and the soundtrack offline, then joins them with ffmpeg into trailers/out/<show>-<view>.mp4.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawnSync } from 'node:child_process'; import { build } from 'esbuild'; import { serve, launch, ROOT } from '../tests/lib.mjs';
 const [name = 'villain', view = 'portrait'] = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--still'), si = process.argv.indexOf('--still'), stills = si > 0 && process.argv[si + 1].split(',').map(Number);
@@ -23,10 +24,15 @@ async function sound() { // the song and every effect, played into an offline co
     let s = ''; const u = new Uint8Array(o.buffer); for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s);
   }, [name, RATE]); fs.writeFileSync(path.join(TMP, 'sound.raw'), Buffer.from(b64, 'base64')); await b.close();
 }
+const mix = (len) => `loudnorm=I=-14:TP=-1.5:LRA=9,alimiter=limit=0.84:level=0,afade=t=out:st=${len - 0.5}:d=0.5`;
 if (stills) { const n = Math.min(3, stills.length), all = stills.map((t) => [t.toFixed(2).padStart(5, '0'), t]); await Promise.all(Array.from({ length: n }, (_, k) => frames(all.slice(Math.floor((k * all.length) / n), Math.floor(((k + 1) * all.length) / n)), (i) => path.join(TMP, `s${i}.jpg`)))); console.log(TMP); }
+else if (process.argv.includes('--sound')) {
+  const mp4 = path.join(OUT, `${name}-${view}.mp4`), was = path.join(TMP, 'was.mp4'); if (!fs.existsSync(mp4)) throw new Error(`film ${mp4} first`); fs.copyFileSync(mp4, was); await sound(); const len = fs.statSync(path.join(TMP, 'sound.raw')).size / 4 / RATE;
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', was, '-f', 's16le', '-ar', RATE, '-ac', '2', '-i', path.join(TMP, 'sound.raw'), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-af', mix(len), '-c:a', 'aac', '-ar', '48000', '-b:a', '192k', '-movflags', '+faststart', mp4].map(String), { stdio: 'inherit' }); if (r.status) { errs.push('ffmpeg failed'); fs.copyFileSync(was, mp4); } else { fs.rmSync(TMP, { recursive: true }); console.log(mp4); }
+}
 else {
   const [b, p] = await studio(), len = await p.evaluate((n) => __studio.length(n), name); await b.close(); const N = Math.floor(len * FPS), all = Array.from({ length: N }, (_, i) => [i, i / FPS + 0.001]), k = Math.min(4, os.cpus().length);
   await sound(); await Promise.all(Array.from({ length: k }, (_, j) => frames(all.slice(Math.floor((j * N) / k), Math.floor(((j + 1) * N) / k)), (i) => path.join(TMP, `${String(i).padStart(5, '0')}.jpg`))));
-  const mp4 = path.join(OUT, `${name}-${view}.mp4`), r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-framerate', FPS, '-i', path.join(TMP, '%05d.jpg'), '-f', 's16le', '-ar', RATE, '-ac', '2', '-i', path.join(TMP, 'sound.raw'), '-af', `loudnorm=I=-14:TP=-1.5:LRA=9,alimiter=limit=0.84:level=0,afade=t=out:st=${len - 0.5}:d=0.5`, '-t', N / FPS, '-c:v', 'libx264', '-preset', 'medium', '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k', '-movflags', '+faststart', mp4].map(String), { stdio: 'inherit' }); if (r.status) errs.push('ffmpeg failed'); else { fs.rmSync(TMP, { recursive: true }); console.log(mp4); }
+  const mp4 = path.join(OUT, `${name}-${view}.mp4`), r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-framerate', FPS, '-i', path.join(TMP, '%05d.jpg'), '-f', 's16le', '-ar', RATE, '-ac', '2', '-i', path.join(TMP, 'sound.raw'), '-af', mix(len), '-t', N / FPS, '-c:v', 'libx264', '-preset', 'medium', '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k', '-movflags', '+faststart', mp4].map(String), { stdio: 'inherit' }); if (r.status) errs.push('ffmpeg failed'); else { fs.rmSync(TMP, { recursive: true }); console.log(mp4); }
 }
 srv.close(); if (errs.length) console.log('PROBLEMS\n' + [...new Set(errs)].join('\n')); process.exit(errs.length ? 1 : 0);
