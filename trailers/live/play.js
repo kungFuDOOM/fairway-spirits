@@ -1,0 +1,23 @@
+// Runs in the page. How the player behaves in a take. cfg: { hole, casts: [{ id, phase, at, on: 'land'|'line'|'pin', dir, stroke, putt }], stroke }
+window.__play = (cfg) => {
+  const g = __game, L = (window.__log = []), done = new Set(); let ph = '', t0 = 0, stroke = 0; const call = g.ui.call.bind(g.ui); g.ui.call = (t, o) => { L.push([+__now.toFixed(2), t]); return call(t, o); };
+  g.pickRound(18, false); g.diff = cfg.diff ?? 1; if (cfg.hero) g.hero = cfg.hero; g.cancel(); g.run(cfg.mode || 'course', cfg.hole); if (cfg.comp) window.__comp = cfg.comp;
+  // the player's hand
+  const hand = document.createElement('div'); hand.innerHTML = '<svg viewBox="0 0 24 24" width="62" height="62"><path d="M9 11V4.5a1.7 1.7 0 0 1 3.4 0V10l5.2 1.1c1.5.3 2.4 1.5 2.2 3l-.7 4.6c-.3 1.9-1.6 3.3-3.6 3.3h-3.6c-1.3 0-2.3-.5-3.1-1.5l-4.2-5.3c-.6-.8-.5-1.8.2-2.4.7-.6 1.7-.5 2.4.1z" fill="#fff" stroke="#1d1233" stroke-width="1.6" stroke-linejoin="round"/></svg><i></i>'; hand.style.cssText = 'position:fixed;left:0;top:0;z-index:99;pointer-events:none;opacity:0;filter:drop-shadow(0 4px 0 #1d123355)'; const ring = hand.lastChild; ring.style.cssText = 'position:absolute;left:-16px;top:-24px;width:74px;height:74px;border:6px solid #fff;border-radius:50%;box-sizing:border-box;opacity:0'; document.body.append(hand);
+  const K = cfg.cursor || [], where = (w) => { if (typeof w === 'string' && w !== 'land') { const r = document.querySelector(`.powers [data-p=${w}]`).getBoundingClientRect(); return [r.left + r.width * 0.5, r.top + r.height * 0.55]; } if (w === 'land') { const q = g.toScreen({ ...g.landP, y: g.W.T.height(g.landP.x, g.landP.z) }); return q ? [q.x, q.y] : [innerWidth / 2, innerHeight / 2]; } return [w[0] * innerWidth, w[1] * innerHeight]; };
+  window.__hand = () => { if (!K.length || __now < K[0][0] || __now > K[K.length - 1][0] + 0.35) { hand.style.opacity = 0; return; } let i = 0; while (i < K.length - 1 && __now >= K[i + 1][0]) i++; const A = where(K[i][1]), n = K[i + 1], B = n ? where(n[1]) : A, D = n ? Math.min(0.45, n[0] - K[i][0]) : 1, q = n ? Math.max(0, Math.min(1, 1 - (n[0] - __now) / D)) : 0, e = q * q * (3 - 2 * q), tap = K[i][2] ? __now - K[i][0] : 9, s = tap < 0.18 ? 0.84 : 1; hand.style.opacity = Math.min(1, (__now - K[0][0]) / 0.15, (K[K.length - 1][0] + 0.35 - __now) / 0.15); hand.style.transform = `translate(${A[0] + (B[0] - A[0]) * e - 22}px,${A[1] + (B[1] - A[1]) * e - 8}px) scale(${s})`; ring.style.opacity = tap < 0.35 ? 1 - tap / 0.35 : 0; ring.style.transform = `scale(${0.4 + tap * 3})`; };
+  const aims = [...(cfg.aims || [])];
+  return () => {
+    while (aims.length && __now >= aims[0]) { aims.shift(); if (g.landP) { g.ret = { ...g.landP }; g.retSet = true; __audio.play('tick'); } }
+    if (g.phase !== ph) { ph = g.phase; t0 = __now; if (ph === 'read') { stroke++; L.push([+__now.toFixed(2), `-- stroke ${stroke} comp ${Math.round(g.comp)} en ${Math.round(g.sp.energy)}`]); if (stroke === 1 && cfg.comp) g.comp = cfg.comp; } if (ph === 'ready') L.push([+__now.toFixed(2), 'ready ' + g.club]); if (ph === 'aim' || ph === 'swing' || ph === 'fly' || ph === 'after' || ph === 'over') L.push([+__now.toFixed(2), ph]); }
+    if (!window.__cw !== !g.counterCb) { window.__cw = !!g.counterCb; L.push([+__now.toFixed(2), 'counter ' + __cw]); }
+    if (cfg.mode === 'golfer') { const q = g.g; if (ph === 'aim' && __now - t0 > (cfg.wait || 2.2)) { if (q.phase === 0 && !window.__tapped) { window.__tapped = 1; g.tapSwing(); } else if (q.phase === 1 && q.p >= (g.tp || q.target) - 0.012) g.tapSwing(); else if (q.phase === 2 && q.p <= 0.012) g.tapSwing(); } if (ph !== 'aim') window.__tapped = 0; if (g.counterCb && cfg.counter) { window.__c = (window.__c || 0) + 1; if (window.__c > 10) { window.__c = 0; g.tapCounter(); } } }
+    cfg.casts.forEach((c, i) => {
+      const key = c.every ? `${i}:${stroke}` : i; if (done.has(key) || c.phase !== ph || (c.stroke && c.stroke !== stroke) || __now - t0 < c.at || (c.putt != null && c.putt !== (g.club === 'putter'))) return; const P = g.landP, b = g.ball; if (!P) return;
+      const a = g.aim, rx = Math.cos(a), rz = Math.sin(a), fx = Math.sin(a), fz = -Math.cos(a); let at = P; if (c.on === 'line') at = { x: b.x + fx * (c.d || 40), z: b.z + fz * (c.d || 40) }; if (c.on === 'mine' && cfg.at) at = cfg.at;
+      if (!g.canCast(c.id)) { if (!c.wait) done.add(key); return; } done.add(key);
+      g.ret = { x: at.x + (c.dx || 0) * rx, z: at.z + (c.dx || 0) * rz }; g.retSet = true; const s = c.dir ?? 1; if (c.away) { const p = g.W.T.pin; g.flowDir = { x: (P.x - p.x), z: (P.z - p.z) }; } g.flowDir = { x: rx * s, z: rz * s }; g.flowSet = true; g.playerCast(c.id); L.push([+__now.toFixed(2), `cast ${c.id} in ${ph}`]);
+    });
+    return ph;
+  };
+};

@@ -1,0 +1,2 @@
+# picture + sound, at the loudness social feeds expect
+out=$(realpath "$2"); cd "$(dirname "$0")"; ffmpeg -v error -y -framerate 30 -pattern_type glob -i "cut-$1/*.jpg" -f s16le -ar 44100 -ac 2 -i mix.raw -af "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,alimiter=limit=0.84:level=0" -c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -vf "scale=out_color_matrix=bt709:out_range=tv" -c:a aac -b:a 192k -movflags +faststart -shortest "$out"

@@ -4,3 +4,9 @@ tests/shots/
 BRIEF.md
 POLISH.md
 trailers/out/
+trailers/live/out/
+trailers/live/cut-*/
+trailers/live/fonts
+trailers/live/edit.html
+trailers/live/edit.out.js
+trailers/live/*.raw
