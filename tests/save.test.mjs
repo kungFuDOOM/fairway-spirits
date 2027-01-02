@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { makeRound } from '../src/course.js';
 import { shuffledRound } from '../src/shuffle.js';
-import { SAVE_KEY, SAVE_VER, canSave, snapshot, readSave, writeSave, clearSave, resumeAt, roundFromSave } from '../src/save.js';
+import { SAVE_KEY, SAVE_VER, canSave, snapshot, readSave, writeSave, clearSave, resumeAt, roundFromSave, saveSummary, continueLabel } from '../src/save.js';
 
 let n = 0; const t = (name, f) => { f(); n++; console.log('ok  ' + name); };
 const box = () => { const o = {}; return { o, store: { get: (k, d) => (k in o ? o[k] : d), set: (k, v) => { o[k] = v; } } }; };
@@ -40,5 +40,16 @@ t('corrupt, outdated, Daily-shaped and finished saves are ignored', () => {
 t('a fresh round overwrites the previous save', () => {
   const { store } = box(); writeSave(store, game({ ri: 2, rec: [{ strokes: 4 }, { strokes: 5 }] })); writeSave(store, game({ ri: 0, rec: [], meterAt: [38], spirit: 38 }));
   const s = readSave(store.get); assert.equal(s.ri, 0); assert.equal(s.rec.length, 0); assert.equal(s.done, false);
+});
+t('continue labels name mode and hole (or results when finished)', () => {
+  const mid = snapshot(game({ ri: 4, round: makeRound(9), rec: Array.from({ length: 4 }, () => ({ strokes: 4 })) }));
+  assert.equal(saveSummary(mid), 'Golfer, hole 5/9');
+  assert.equal(continueLabel(mid), 'Continue: Golfer, hole 5/9');
+  const crs = snapshot(game({ mode: 'course', ri: 0, done: false, rec: [{ strokes: 5, win: 1 }] }));
+  assert.equal(saveSummary(crs), 'Course, hole 2/3');
+  assert.equal(continueLabel(crs), 'Continue: Course, hole 2/3');
+  const end = snapshot(game({ ri: 2, rec: [{ strokes: 4 }, { strokes: 4 }, { strokes: 4 }] }));
+  assert.equal(saveSummary(end), 'Golfer, results');
+  assert.equal(continueLabel(end), 'Continue: Golfer, results');
 });
 console.log(`${n} save tests passed`);

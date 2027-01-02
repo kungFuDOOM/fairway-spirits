@@ -15,6 +15,13 @@ export function canSave(game) {
 // Where Continue tees off: the hole they were on, or the next one if that hole is already on the card.
 export function resumeAt(s) { return s.done ? s.ri + 1 : s.ri; }
 
+// Short description of a saved round, e.g. "Golfer, hole 5/9" or "Course, results".
+export function saveSummary(s) {
+  const mode = s.mode === 'course' ? 'Course' : 'Golfer', at = resumeAt(s);
+  return `${mode}, ${at >= s.round.len ? 'results' : `hole ${at + 1}/${s.round.len}`}`;
+}
+export function continueLabel(s) { return `Continue: ${saveSummary(s)}`; }
+
 export function snapshot(game) {
   const R = game.round, done = Array.isArray(game.rec) && game.rec.length > game.ri;
   return {

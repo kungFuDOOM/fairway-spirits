@@ -10,6 +10,7 @@ import { CAST, HEROES } from './lines.js';
 import { LENGTHS } from './course.js';
 import { SIGNATURES } from './signatures.js';
 import { STYLES, clubCarry } from './style.js';
+import { continueLabel, saveSummary } from './save.js';
 
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstElementChild; };
 const S = (d, x = '') => `<svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" ${x}>${d}</svg>`;
@@ -28,6 +29,7 @@ export const ICON = {
   snd: '<svg viewBox="0 0 24 24" fill="none" stroke="#1d1233" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="#ff4f8b"/><path d="M16.500 9q2 3 0 6M19 6.500q4 5.500 0 11"/></svg>',
   mute: '<svg viewBox="0 0 24 24" fill="none" stroke="#1d1233" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="#cfc4dc"/><path d="M16 9l6 6M22 9l-6 6"/></svg>',
   pause: '<svg viewBox="0 0 24 24" fill="#1d1233"><rect x="5" y="4" width="5" height="16" rx="1.500"/><rect x="14" y="4" width="5" height="16" rx="1.500"/></svg>',
+  share: '<svg viewBox="0 0 24 24" fill="none" stroke="#1d1233" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3" fill="#ffd83d"/><circle cx="6" cy="12" r="3" fill="#ff4f8b"/><circle cx="18" cy="19" r="3" fill="#3ddc97"/><path d="M8.6 10.7l6.8-4.4M8.6 13.3l6.8 4.4"/></svg>',
 };
 
 export class UI {
@@ -61,6 +63,8 @@ export class UI {
     drag(this.q('.dial'), (e, r) => on.dial(Math.atan2(e.clientX - r.left - r.width / 2, -(e.clientY - r.top - r.height / 2))));
     drag(this.e.mini, (e, r) => on.mini((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e.type === 'pointerdown'));
     this.sound(false);
+    this._esc = null;
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.scr && this._esc) { e.preventDefault(); e.stopImmediatePropagation(); const f = this._esc; this._esc = null; f(); } }, true);
   }
   sound(m) { this.q('[data-a=mute]').innerHTML = m ? ICON.mute : ICON.snd; }
   // Both sides share the bar in the corner: the Spirit Meter's look, and its memory of what it last drew, go when the mode changes.
@@ -124,17 +128,31 @@ export class UI {
 
   // ---- screens ----
   screen(html, cls = '') { this.closeScreen(); this.scr = el(`<div class="scr ${cls}">${html}</div>`); this.root.append(this.scr); const f = this.scr.querySelector('[data-go]'); f && f.focus({ preventScroll: true }); return this.scr; }
-  closeScreen() { if (this.scr) this.scr.remove(); this.scr = null; }
+  closeScreen() { this._esc = null; if (this.scr) this.scr.remove(); this.scr = null; }
   bind(m) { for (const b of this.scr.querySelectorAll('[data-go]')) b.addEventListener('click', () => m[b.dataset.go] && m[b.dataset.go](b)); }
   title(st) {
+    const cLbl = st.save ? continueLabel(st.save) : 'Continue';
     this.screen(`<div class="logo">Fairway<span>Spirits</span><q>You're playing against the golf course, not the other player. So pick a side.</q></div><div class="start"><div class="pick" role="radiogroup" aria-label="Choose your golfer"><div class="ph bang">Choose your golfer</div>${HEROES.map((h) => `<button class="hero" role="radio" data-go="hero" data-h="${h}"><span class="pt ${h}">${portrait(h, 'happy')}</span><span class="tx"><b class="bang">${CAST[h].short}</b><small>${CAST[h].tag}</small><small class="st">${STYLES[h].hint}</small></span><i class="ck" aria-hidden="true">✓</i></button>`).join('')}</div>
       <div class="rnd"><div class="seg len" role="radiogroup" aria-label="Holes to play"><span aria-hidden="true">Holes</span>${LENGTHS.map((n) => `<button role="radio" data-go="len" data-n="${n}" aria-label="${n} holes">${n}</button>`).join('')}</div><div class="slot"><div class="seg nine" role="radiogroup" aria-label="Which nine"><button role="radio" data-go="nine" data-n="0">Front 9</button><button role="radio" data-go="nine" data-n="1">Back 9</button></div><span class="info"></span></div></div>
       <div class="modes">
       <button class="mode g" data-go="golfer"><span class="ar"></span><h2>Play as <br>the Golfer</h2><p></p></button>
       <button class="mode c" data-go="course"><span class="ar">${portrait('spirit', 'smug', 'sakura')}</span><h2>Play as <br>the Course</h2><p></p></button></div>
-      <div class="tbar"><div class="seg" role="group" aria-label="Difficulty">${['Gentle', 'Rival', 'Kami'].map((d, i) => `<button data-go="diff" data-d="${i}" class="${st.diff === i ? 'on' : ''}">${d}</button>`).join('')}</div><button class="btn shuf${st.shuffle ? ' on' : ''}" data-go="shuf" aria-pressed="${!!st.shuffle}" aria-label="Shuffle holes"><span>Shuffle</span><b aria-hidden="true">⇄</b></button><button class="btn cont${st.save ? '' : ' hide'}" data-go="cont" aria-label="Continue round"><span>Continue</span><b aria-hidden="true">▶</b></button><button class="btn" data-go="how" aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><button class="btn" data-go="snd" aria-label="${st.muted ? 'Sound: off' : 'Sound: on'}"><span>${st.muted ? 'Sound: off' : 'Sound: on'}</span><b aria-hidden="true">${st.muted ? ICON.mute : ICON.snd}</b></button></div></div>`, 'title');
+      <button class="btn cont${st.save ? '' : ' hide'}" data-go="cont" aria-label="${cLbl}"><b aria-hidden="true">▶</b><span>${cLbl}</span></button>
+      <div class="tbar"><div class="seg" role="group" aria-label="Difficulty">${['Gentle', 'Rival', 'Kami'].map((d, i) => `<button data-go="diff" data-d="${i}" class="${st.diff === i ? 'on' : ''}">${d}</button>`).join('')}</div><button class="btn shuf${st.shuffle ? ' on' : ''}" data-go="shuf" aria-pressed="${!!st.shuffle}" aria-label="Shuffle holes"><span>Shuffle</span><b aria-hidden="true">⇄</b></button><button class="btn share-btn" data-go="share" aria-label="Share game"><span>Share</span><b aria-hidden="true">${ICON.share}</b></button><button class="btn" data-go="how" aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><button class="btn" data-go="snd" aria-label="${st.muted ? 'Sound: off' : 'Sound: on'}"><span>${st.muted ? 'Sound: off' : 'Sound: on'}</span><b aria-hidden="true">${st.muted ? ICON.mute : ICON.snd}</b></button></div></div>`, 'title');
     for (const s of ['.pick', '.len', '.nine']) { const G = this.scr.querySelector(s), R = [...G.querySelectorAll('[role=radio]')]; G.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], i = R.indexOf(document.activeElement); if (!d || i < 0) return; e.preventDefault(); const n = R[(i + d + R.length) % R.length]; n.focus(); n.click(); }); }
     this.pick(this.hero); this.scr.querySelector('.mode.g').focus({ preventScroll: true });
+  }
+  shareNote(msg) {
+    if (!this.scr) return;
+    for (const old of this.scr.querySelectorAll('.copied')) old.remove();
+    const n = el('<div class="copied" role="status" aria-live="polite"></div>');
+    n.textContent = msg; this.scr.append(n); setTimeout(() => n.remove(), 2000);
+  }
+  confirmNew(save, onStart, onKeep) {
+    this.screen(`<div class="sheet confirm"><h2>Start a new round?</h2><p>Your saved round (<b>${saveSummary(save)}</b>) will be lost.</p><div class="row"><button class="btn" data-go="keep">Keep saved</button><button class="btn pri" data-go="start">Start new</button></div></div>`, 'modal');
+    this._esc = onKeep;
+    this.bind({ keep: onKeep, start: onStart });
+    this.scr.querySelector('[data-go=keep]')?.focus({ preventScroll: true });
   }
   // Show the chosen round on the title screen: its length, which nine or which holes, and the best scores for exactly that round.
   round(r, best = {}) {
@@ -149,10 +167,22 @@ export class UI {
     for (const b of this.scr.querySelectorAll('.hero')) { const on = b.dataset.h === h; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }
     this.scr.querySelector('.mode.g .ar').innerHTML = portrait(h, 'happy');
   }
-  how(tab, back, close) {
+  how(tab, back, close, brief = false, onEsc = back) {
+    if (brief) {
+      const g = `<p>${CAST[this.hero].short} takes on the living Course. Beat par while the turf fights back.</p><ul><li><b>Three taps to swing:</b> tap <b>SWING</b>, lock <b>power</b> on the yellow marker, then strike on the <b>pink strip</b>.</li><li><b>Drag to aim:</b> drag sideways to aim, and up or down to change distance.</li><li><b>Scout:</b> tap <b>Scout</b> to drag or tap your target spot directly on the course.</li></ul>`;
+      const c = `<p>You are Shibahime, the living Course. Push Ren <b>over par</b> or empty his <b>composure</b>.</p><ul><li><b>Tap to target:</b> tap the course or map for your reticle; turn <b>Flow</b> for wind or green tilt.</li><li><b>Cast powers:</b> spend Spirit on Gale, Bunker, Warp, Overgrowth and more.</li><li><b>Time your strike:</b> cast during <b>STRIKE NOW!</b> for extra impact; cast early and Ren may re-plan.</li></ul>`;
+      this.screen(`<div class="sheet brief"><h2>How to play</h2>${tab === 'golfer' ? g : c}<div class="row"><button class="btn" data-go="full">Full guide</button><button class="btn pri" data-go="ok">${close || 'Tee off'}</button></div></div>`, 'modal');
+      this._esc = onEsc || back;
+      this.bind({ full: () => this.how(tab, back, close, false, onEsc), ok: back });
+      this.scr.querySelector('[data-go=ok]')?.focus({ preventScroll: true });
+      return;
+    }
     const g = `<p>${CAST[this.hero].bio} The Course is awake, it has energy to spend, and it does not want you to score.</p><h3>Swing in three taps</h3><ul><li><b>SWING</b> starts the gauge. Tap again to lock <b>power</b>, then a third time as the marker falls back onto the <b>pink strip</b>. Early hooks left, late slices right.</li><li>The glowing yellow marker on the gauge is the power that reaches your <b>target</b>. Lock power right on it. It starts at your caddie's pick.</li><li>Chips and putts sweep slower, so take your time. The dotted arc ignores wind on Rival and Kami, so read the wind arrow.</li><li>Rough, sand and rain shrink the strike zone.</li></ul><h3>Pick your spot</h3><ul><li>Open <b>Scout</b>, then drag or tap the course to move your target: left, right, shorter or longer. It stays put when you go back to swing.</li><li>Without Scout, drag sideways (or ◀ ▶) to aim, and up or down to change the distance.</li></ul><h3>Shape it</h3><ul><li>Drag the red dot on the ball for spin: low bites, high runs, sides curve.</li><li>On the green, drifting streaks show which way it falls. Red streaks are steep.</li></ul><h3>Fight back</h3><ul><li>When the Course strikes mid-flight, hit <b>COUNTER!</b> in time to blunt it.</li><li>Clean strikes, fairways, greens and birdies charge your <b>Spirit Meter</b>. At 100% you can arm <b>${SIGNATURES[this.hero].name}</b>: ${SIGNATURES[this.hero].blurb} It also widens the strike zone, and the arc shows its true path, wind and all.</li><li>Arming is free and you can change your mind. The swing spends the whole meter.</li><li><b>Mirage Mist</b> hides the wind and conjures false targets until you start your swing.</li></ul><h3>Keys</h3><div class="keys"><kbd>Space</kbd><span>Swing / Counter</span><kbd>← →</kbd><span>Aim (Shift for fine)</span><kbd>↑ ↓</kbd><span>Target distance</span><kbd>1 - 4</kbd><span>Clubs</span><kbd>W A S D</kbd><span>Spin (Q resets)</span><kbd>E</kbd><span>${SIGNATURES[this.hero].name}</span><kbd>V</kbd><span>Scout and move the target</span><kbd>M / Esc</kbd><span>Mute / Pause</span></div>`;
     const c = `<p>You are Shibahime, the turf itself. Ren Aokaze is here to beat par. Take each hole by pushing Ren <b>over par</b> or emptying the <b>composure</b> bar. Par is a halve.</p><h3>Your powers cost Spirit</h3><ul><li><b>Gale Shift</b>: throw the wind along your Flow arrow.</li><li><b>Bunker Bloom</b>: raise sand at your reticle, ringed with sticky mire. Cast on the same bunker to expand it. Never on the green.</li><li><b>Green Warp</b>: tilt the green along your Flow arrow. Works when the ball is near or on the green.</li><li><b>Overgrowth</b>: sprout trees and deep rough at your reticle.</li><li><b>Tempest</b>: rain kills roll and drains composure.</li><li><b>Mirage Mist</b>: Ren misreads the next shot. Cast it before the swing.</li><li><b>Spirit Undertow</b>: a well at your reticle that drags low and rolling balls toward its centre. Best beside water or sand, never on the green.</li></ul><h3>Timing is everything</h3><ul><li>While Ren lines up you see the intended arc. Cast early and Ren may <b>re-plan</b>.</li><li>Cast during the backswing (<b>STRIKE NOW!</b>) for a shakier swing and extra composure damage.</li><li>You can still cast while the ball flies, but sand, trees and undertow cost 40% more, and mist is too late.</li></ul><h3>Controls</h3><p>Tap the course or the map to move your reticle. Turn the Flow dial to choose direction. Leave both alone and they pick a nasty spot for you.</p><div class="keys" style="margin-top:8px"><kbd>1 - ${POWER_IDS.length}</kbd><span>Powers</span><kbd>A D</kbd><span>Turn Flow</span><kbd>Click</kbd><span>Move reticle</span><kbd>V</kbd><span>Switch camera</span><kbd>M / Esc</kbd><span>Mute / Pause</span></div>`;
-    this.screen(`<div class="sheet"><h2>How to play</h2><div class="seg"><button data-go="tg" class="${tab === 'golfer' ? 'on' : ''}">As the Golfer</button><button data-go="tc" class="${tab === 'course' ? 'on' : ''}">As the Course</button></div><div style="margin-top:14px">${tab === 'golfer' ? g : c}</div><div class="row"><button class="btn pri" data-go="ok">${close || 'Got it'}</button></div></div>`, 'modal'); this.bind({ tg: () => this.how('golfer', back, close), tc: () => this.how('course', back, close), ok: back });
+    this.screen(`<div class="sheet"><h2>How to play</h2><div class="seg"><button data-go="tg" class="${tab === 'golfer' ? 'on' : ''}">As the Golfer</button><button data-go="tc" class="${tab === 'course' ? 'on' : ''}">As the Course</button></div><div style="margin-top:14px">${tab === 'golfer' ? g : c}</div><div class="row"><button class="btn pri" data-go="ok">${close || 'Got it'}</button></div></div>`, 'modal');
+    this._esc = onEsc || back;
+    this.bind({ tg: () => this.how('golfer', back, close, false, onEsc), tc: () => this.how('course', back, close, false, onEsc), ok: back });
+    this.scr.querySelector('[data-go=ok]')?.focus({ preventScroll: true });
   }
   // The scorecard. Up to nine holes it is a list on narrow screens and a classic card with a column per hole elsewhere (.std).
   // Eighteen holes are always columns (.full): two nines with OUT and IN and a grand total, stacked, or side by side on landscape phones.
@@ -174,7 +204,7 @@ export class UI {
     return `<div class="sc ${full ? 'full' : 'std'}" role="table" aria-label="Scorecard" style="--h:${round.len}">${body}</div>`;
   }
   result(o) { this.screen(`<div class="sheet wide"><div class="res"><div class="pt ${o.who} ${o.who === 'spirit' ? o.form : ''}">${portrait(o.who, o.mood, o.form)}</div><div><div class="big">${o.head}</div><p>${o.quote}</p></div></div>${o.card}<div class="stats">${(o.stats || []).map((s) => `<span>${s}</span>`).join('')}</div><div class="row">${o.btns.map(([k, t, p]) => `<button class="btn ${p ? 'pri' : ''}" data-go="${k}">${t}</button>`).join('')}</div></div>`, 'modal'); }
-  pause(st) { this.screen(`<div class="sheet wide">${st.hero ? `<div class="pz"><div class="pt ${st.hero}">${portrait(st.hero, 'calm')}</div><h2>Paused</h2><p>Playing as <b>${CAST[st.hero].name}</b></p></div>` : '<h2>Paused</h2>'}${st.card}<div class="row" style="justify-content:flex-start"><button class="btn pri" data-go="resume">Resume</button><button class="btn" data-go="how">How to play</button><div class="seg snds" role="group" aria-label="Sound">${[['music', 'Music'], ['sfx', 'SFX'], ['voice', 'Voices']].map(([k, t]) => `<button data-go="${k}" class="${st[k] === false ? '' : 'on'}" aria-pressed="${st[k] !== false}">${t}</button>`).join('')}</div><button class="btn" data-go="hole">Restart hole</button><button class="btn" data-go="restart">Restart round</button><button class="btn" data-go="title">Quit to title</button></div></div>`, 'modal'); }
+  pause(st) { this.screen(`<div class="sheet wide">${st.hero ? `<div class="pz"><div class="pt ${st.hero}">${portrait(st.hero, 'calm')}</div><h2>Paused</h2><p>Playing as <b>${CAST[st.hero].name}</b></p></div>` : '<h2>Paused</h2>'}${st.card}<div class="row" style="justify-content:flex-start"><button class="btn pri" data-go="resume">Resume</button><button class="btn" data-go="how">How to play</button><div class="seg snds" role="group" aria-label="Sound">${[['music', 'Music'], ['sfx', 'SFX'], ['voice', 'Voices']].map(([k, t]) => `<button data-go="${k}" class="${st[k] === false ? '' : 'on'}" aria-pressed="${st[k] !== false}">${t}</button>`).join('')}</div><button class="btn fx-btn${st.calm ? ' on' : ''}" data-go="motion" aria-pressed="${!!st.calm}">Reduce FX</button>${st.daily ? '' : '<button class="btn" data-go="hole">Restart hole</button><button class="btn" data-go="restart">Restart round</button>'}<button class="btn" data-go="title">Quit to title</button></div></div>`, 'modal'); }
 
   toggle(b, on) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
 

@@ -77,11 +77,21 @@ export function shareText({ round, rec, mode, hero, streak = 0 }) {
 
 // Share sheet on touch devices, clipboard everywhere else, and whenever sharing falls through. Resolves to 'shared', 'copied' or 'failed'.
 const canShare = () => !!navigator.share && matchMedia('(pointer:coarse)').matches;
-export async function share(text) {
-  if (canShare()) try { await navigator.share({ title: 'Fairway Spirits', text }); return 'shared'; } catch { /* dismissed or refused: leave a copy instead */ }
+export async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return 'copied'; } catch { /* no clipboard API, or not allowed */ }
   const back = document.activeElement, a = document.createElement('textarea'); let ok = false; a.value = text; a.readOnly = true; a.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px;user-select:text;-webkit-user-select:text'; document.body.append(a);
   a.focus({ preventScroll: true }); a.setSelectionRange(0, text.length); try { ok = document.execCommand('copy'); } catch { /* nothing left to try */ } a.remove(); back?.focus?.({ preventScroll: true }); return ok ? 'copied' : 'failed';
+}
+export async function share(text) {
+  if (canShare()) try { await navigator.share({ title: 'Fairway Spirits', text }); return 'shared'; } catch { /* dismissed or refused: leave a copy instead */ }
+  return copyText(text);
+}
+// Share the game link from the title screen: native share sheet when available, otherwise copy the URL.
+export async function shareGame() {
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try { await navigator.share({ title: 'Fairway Spirits', text: 'Play as the golfer, or play as the living golf course!', url: SITE }); return 'shared'; } catch { /* dismissed or refused: fall back to copying link */ }
+  }
+  return copyText(SITE);
 }
 
 // ---- screens ----

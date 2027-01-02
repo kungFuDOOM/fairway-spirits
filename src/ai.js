@@ -74,14 +74,42 @@ export function* planShot(W, ball, skill = 1, style) {
 }
 function finish(W, ball, shot) {
   const path = [], r = simulate(W, ball, shot, path);
-  return { shot, path, land: r.land, end: { x: r.b.x, y: r.b.y, z: r.b.z }, result: r.result, apex: r.apex };
+  return { shot, path, land: r.land, end: { x: r.b.x, y: r.b.y, z: r.b.z }, result: r.result, apex: r.apex, wind: { ...W.wind }, tilt: { ...W.tilt } };
 }
 export function planNow(W, ball, skill, style) { const g = planShot(W, ball, skill, style); let r; do r = g.next(); while (!r.done); return r.value; }
 
 // Turn intention into a human swing. comp 0..100, rattle = casts during the swing.
 export function humanise(W, ball, plan, comp, rattle, skill, rnd = Math.random) {
   const surf = W.surface(ball.x, ball.z), c = CLUBS[plan.shot.club], s = { ...plan.shot };
-  const nerve = 1 + Math.pow(1 - comp / 100, 1.3) * 2.1 + rattle;
+  // A calm, skilled Ren partially compensates for a sudden gust or green warp cast after he planned.
+  const poise = clamp((comp / 100) * ((skill - 0.62) / 0.64), 0, 1);
+  const pw = plan.wind || W.baseWind, pt = plan.tilt || { x: 0, z: 0 };
+  if (poise > 0.02) {
+    if (s.club === 'putter') {
+      if (hyp(W.tilt.x - pt.x, W.tilt.z - pt.z) > 0.005) {
+        const pin = W.T.pin; let best = { aim: s.aim, power: s.power, d: 1e9 };
+        for (let i = -5; i <= 5; i++) {
+          const aim = s.aim + i * 0.14;
+          for (const pm of [0.95, 1.08, 1.22]) {
+            const power = clamp(s.power * pm, 0.02, 1.1);
+            const r = simulate(W, ball, { ...s, aim, power }, null, 16);
+            const d = r.result === 'cup' ? -1 : hyp(r.b.x - pin.x, r.b.z - pin.z) + (r.result === 'water' ? 20 : 0);
+            if (d < best.d) best = { aim, power, d };
+          }
+        }
+        s.aim = lerp(s.aim, best.aim, poise); s.power = lerp(s.power, best.power, poise);
+      }
+    } else {
+      const dwx = W.wind.x - pw.x, dwz = W.wind.z - pw.z;
+      if (hyp(dwx, dwz) > 0.5) {
+        const fx = Math.sin(s.aim), fz = -Math.cos(s.aim), rx = Math.cos(s.aim), rz = Math.sin(s.aim);
+        const cross = dwx * rx + dwz * rz, along = dwx * fx + dwz * fz;
+        s.aim -= cross * 0.009 * poise;
+        s.power = clamp(s.power * (1 - clamp(along * 0.011 * poise, -0.15, 0.15)), 0.05, 1.08);
+      }
+    }
+  }
+  const nerve = 1 + Math.pow(1 - comp / 100, 1.4) * 1.5 + rattle / Math.max(0.7, skill);
   const disp = SURF[surf].disp * c.disp;
   if (s.club === 'putter') {
     s.aim += gauss(rnd) * 0.011 * nerve / skill;

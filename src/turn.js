@@ -6,7 +6,13 @@ import { hyp, clamp, rng } from './util.js';
 import { DEEP_RATTLE, castBlock, misread, wellBeside } from './course-powers.js';
 
 export const CAST_RATTLE = { gale: 5, bunker: 5, warp: 6, growth: 5, tempest: 11, ...DEEP_RATTLE };
-export const TIMING_BONUS = 1.8; // casting during the backswing
+export const TIMING_BONUS = 1.3; // casting during the backswing
+export const SWING_RATTLE = 0.35;
+// Repeated casts on the same hole shake Ren less each time.
+export function castRattle(id, phase, casts = 0) {
+  const k = phase === 'swing' ? TIMING_BONUS : phase === 'air' ? 0.6 : 1;
+  return CAST_RATTLE[id] * k * Math.max(0.45, Math.pow(0.82, casts));
+}
 
 export function teeBall(W) { const t = W.T.tee; return makeBall(t.x, W.T.height(t.x, t.z), t.z); }
 
@@ -34,7 +40,7 @@ export function judge(W, from, b, club, plan) {
 
 export function playHole(hole, mode, seed, skill = 1) {
   const r = rng(seed), W = new World(hole), sp = new Spirit({ start: 55 });
-  let ball = teeBall(W), strokes = 0, comp = 85, pen = 0;
+  let ball = teeBall(W), strokes = 0, comp = 85, pen = 0, castN = 0;
   const cast = (id, plan, phase) => {
     const rush = phase === 'air';
     if (!sp.can(id, rush) || castBlock(id, { fly: rush, putting: plan && plan.shot.club === 'putter', misted: W.misted })) return false;
@@ -43,7 +49,7 @@ export function playHole(hole, mode, seed, skill = 1) {
     const dir = harmDir(W, ball, plan); if (id === 'undertow') target = wellBeside(plan ? plan.end : ball, dir);
     const c = castPower(W, id, { target, dir, avoid: ball });
     if (!c.ok) return false;
-    sp.spend(id, rush); comp -= CAST_RATTLE[id] * (phase === 'swing' ? TIMING_BONUS : phase === 'air' ? 0.6 : 1); return true;
+    sp.spend(id, rush); comp -= castRattle(id, phase, castN++); return true;
   };
   const run = (t) => { for (let i = 0; i < t; i += 1 / 30) { W.update(1 / 30); sp.update(1 / 30); if (W.rainT > 0) comp -= 0.35 / 30; } };
   while (true) {
@@ -54,8 +60,8 @@ export function playHole(hole, mode, seed, skill = 1) {
     if (mode === 'deep' && !putting) cast('undertow', plan, 'ready');
     run(2.6);
     let rattle = 0;
-    if (mode === 'smart') { if (putting ? cast('warp', plan, 'swing') : cast('gale', plan, 'swing')) rattle = 0.7; }
-    if (mode === 'deep' && cast('mist', plan, 'swing')) rattle = 0.7;
+    if (mode === 'smart') { if (putting ? cast('warp', plan, 'swing') : cast('gale', plan, 'swing')) rattle = SWING_RATTLE; }
+    if (mode === 'deep' && cast('mist', plan, 'swing')) rattle = SWING_RATTLE;
     run(1.4);
     const from = { x: ball.x, y: ball.y, z: ball.z };
     const shot = humanise(W, ball, plan, comp, rattle, skill, r); if (W.misted) { misread(shot, r); W.mistT = 0; }

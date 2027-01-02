@@ -28,18 +28,56 @@ await tap('.len [data-n="9"]');
 assert.equal(await p.locator('.shuf.hide').count(), 1, 'shuffle hides for a nine');
 await tap('.len [data-n="3"]');
 
+// First-run help: Tee off visible above the fold without scrolling, focus on Tee off, Escape closes
+await tap('.mode.g');
+const briefCheck = await p.evaluate(() => {
+  const scr = document.querySelector('.scr'), ok = document.querySelector('[data-go=ok]'), r = ok.getBoundingClientRect();
+  return { scrolls: scr.scrollHeight > scr.clientHeight + 1, okBottom: r.bottom, innerH: innerHeight, focused: document.activeElement === ok, isBrief: !!document.querySelector('.sheet.brief') };
+});
+assert.equal(briefCheck.isBrief, true, 'first-run shows compact brief sheet');
+assert.equal(briefCheck.scrolls, false, 'first-run help fits without scrolling');
+assert.ok(briefCheck.okBottom <= briefCheck.innerH + 1, `Tee off visible above fold (${briefCheck.okBottom} <= ${briefCheck.innerH})`);
+assert.equal(briefCheck.focused, true, 'focus starts on Tee off');
+await p.keyboard.press('Escape');
+assert.equal(await p.evaluate(() => __game.state), 'title', 'Escape closes first-run how-to back to title');
+
 await p.evaluate(() => localStorage.setItem('fs-seen', JSON.stringify({ golfer: 1, course: 1 })));
 await tap('.mode.g');
 await p.waitForFunction(() => __game.playing && __game.round.order && __game.phase, null, { timeout: 30000 });
+// Flyover skip: after the 0.3s grace period, a key skips the intro cleanly out of 'intro'
+await p.waitForFunction(() => (__game.phase === 'intro' && __game.skip === false) || (__game.phase && __game.phase !== 'intro'), null, { timeout: 30000 });
+if (await p.evaluate(() => __game.phase === 'intro' && __game.skip === false)) {
+  await p.keyboard.press('Space');
+  await p.waitForFunction(() => __game.phase !== 'intro', null, { timeout: 30000 });
+  assert.equal(await p.locator('.holein').count(), 0, 'skipping flyover removes intro banner');
+  assert.equal(await p.evaluate(() => !document.getElementById('hud').classList.contains('off')), true, 'skipping flyover reveals HUD');
+}
 const started = await p.evaluate(() => ({ order: __game.round.order, hi: __game.hi, id: __game.round.id, save: JSON.parse(localStorage.getItem('fs-round')) }));
 assert.equal(started.id, '3s'); assert.equal(started.order.length, 3); assert.equal(new Set(started.order).size, 3); assert.equal(started.hi, started.order[0]);
 assert.equal(started.save.v, 1); assert.deepEqual(started.save.round.order, started.order); assert.equal(HOLES[started.hi].id, await p.evaluate(() => __game.W.hole.id));
 
 await p.reload(); await p.waitForFunction(() => window.__game && __game.state === 'title');
 assert.equal(await p.locator('.cont:not(.hide)').count(), 1, 'Continue is offered after a reload');
+const contText = await p.evaluate(() => { const b = document.querySelector('.cont'), s = b.querySelector('span'); return { text: b.textContent.trim(), vis: s && getComputedStyle(s).display !== 'none' }; });
+assert.match(contText.text, /Continue: Golfer, hole 1\/3/, 'Continue shows mode and hole');
+assert.equal(contText.vis, true, 'Continue label is visible even on phones');
 assert.deepEqual(await titleFit(), []);
 await p.screenshot({ path: `${SHOTS}/${view}-title-continue.png` });
-if (view === 'portrait') await p.screenshot({ path: '/opt/cursor/artifacts/title-phone-continue.png' });
+
+// Title Share button copies link with confirmation
+await p.evaluate(() => { window.__copied = []; Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { __copied.push(t); } } }); });
+await tap('.share-btn');
+await p.waitForFunction(() => document.querySelector('.copied')?.textContent === 'Link copied');
+assert.deepEqual(await p.evaluate(() => window.__copied), ['https://fairwayspirits.xyz/']);
+
+// Starting a new normal round asks for confirmation; Keep saved preserves the save
+await tap('.mode.c');
+assert.equal(await p.locator('.sheet.confirm').count(), 1, 'overwrite confirmation appears');
+assert.match(await p.textContent('.sheet.confirm'), /Golfer, hole 1\/3/);
+await tap('[data-go=keep]');
+assert.equal(await p.evaluate(() => __game.state), 'title', 'Keep saved returns to title');
+assert.equal(await p.locator('.cont:not(.hide)').count(), 1, 'saved round is preserved');
+
 await tap('.cont');
 await p.waitForFunction(() => __game.playing && __game.phase, null, { timeout: 30000 });
 assert.deepEqual(await p.evaluate(() => [__game.mode, __game.hero, __game.round.id, __game.round.order, __game.ri, __game.hi, __game.rec.length]), ['golfer', 'hana', '3s', started.order, 0, started.order[0], 0], 'Continue restores the shuffled round at the hole they were on');

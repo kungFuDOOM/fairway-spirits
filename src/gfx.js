@@ -145,6 +145,7 @@ export const U = {
   uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uShade: { value: col('#888') }, uRim: { value: col('#fff') },
   uFog: { value: col('#fff') }, uFogS: { value: col('#fff') }, uFogN: { value: 100 }, uFogF: { value: 600 }, uRain: { value: 0 }, uFlash: { value: 0 }, uWind: { value: new THREE.Vector2() }, uNeon: { value: 0 }, uPx: { value: 0.001 },
   uMist: { value: new THREE.Vector4(0, 8, 0, 300) }, uMistC: { value: col('#fff') }, uLite: { value: new THREE.Vector3(0, 1, 0) }, uLiteC: { value: col('#000') },
+  uCamFocus: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
 export function applyTheme(t) {
   U.uSun.value.set(...t.sun).normalize(); U.uShade.value.set(t.shade); U.uRim.value.set(t.rim); U.uFog.value.set(t.fog); U.uFogS.value.set(t.skyLow); U.uFogN.value = t.fogNear; U.uFogF.value = t.fogFar; U.uNeon.value = t.neon ? 1 : 0;
@@ -153,7 +154,7 @@ export function applyTheme(t) {
 }
 
 export const GLSL = /* glsl */ `
-uniform float uTime,uFogN,uFogF,uRain,uFlash,uNeon,uPx; uniform vec3 uSun,uShade,uRim,uFog,uFogS,uMistC,uLite,uLiteC; uniform vec4 uMist; uniform vec2 uWind;
+uniform float uTime,uFogN,uFogF,uRain,uFlash,uNeon,uPx; uniform vec3 uSun,uShade,uRim,uFog,uFogS,uMistC,uLite,uLiteC; uniform vec4 uMist,uCamFocus; uniform vec2 uWind;
 float h21(vec2 p){p=fract(p*vec2(234.34,435.345));p+=dot(p,p+34.23);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 vec3 wx(vec3 c,vec3 ray){ // weather + aerial perspective; haze warms toward the sun
@@ -163,6 +164,22 @@ vec3 wx(vec3 c,vec3 ray){ // weather + aerial perspective; haze warms toward the
   float f=smoothstep(uFogN*(1.-uRain*.55),uFogF*(1.-uRain*.4),fogD); c=mix(c,fc,f*.92);
   float ml=exp(-max(cameraPosition.y+ray.y-uMist.x,0.)/uMist.y)*uMist.z*smoothstep(40.,uMist.w,fogD); c=mix(c,mix(uMistC,uMistC*vec3(.55,.6,.72),uRain*.8),ml*(1.-f*.5)); // mist pooled in the low ground, with ridges standing clear of it
   return c+uFlash*vec3(.55,.6,.7);
+}`;
+const CUT_GLSL = /* glsl */ `
+bool cutBlocker(vec3 p){
+  if(uCamFocus.w<=0.) return false;
+  vec3 ab=uCamFocus.xyz-cameraPosition, ap=p-cameraPosition;
+  float len=length(ab), d=length(ap);
+  if(d<2.6) return true;
+  if(len<.5) return false;
+  float t=dot(ap,ab)/(len*len);
+  if(t<=0.||t>=.95) return false;
+  float perp=length(ap-ab*t), r=uCamFocus.w*(.55+.45*smoothstep(0.,.6,t));
+  if(perp>=r) return false;
+  float fade=smoothstep(r*.45,r,perp);
+  vec2 q=mod(floor(gl_FragCoord.xy),2.);
+  float bayer=(q.x+q.y*2.+mod(q.x+q.y,2.))*.25;
+  return fade<bayer+.12;
 }`;
 
 // Generic toon material: vertex colours * colour, 2.5 bands, rim, optional sway/emissive/map. `metal` polishes it; `far` below 1 lets a landmark cut through the haze.
@@ -199,8 +216,13 @@ export function toon(o = {}) {
       #endif
       vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: /* glsl */ `${GLSL}
+      ${CUT_GLSL}
       uniform vec3 uCol;uniform float uEm,uRimK,uAlpha,uHit,uFar;uniform sampler2D uMap;varying vec3 vN,vW,vC;varying vec2 vUv;varying float vEm;
-      void main(){ vec3 N=normalize(vN); if(!gl_FrontFacing)N=-N; vec3 ray=vW-cameraPosition; vec3 V=-normalize(ray); vec3 b=uCol*vC; float a=uAlpha;
+      void main(){
+      #ifdef SWAY
+        if(cutBlocker(vW))discard;
+      #endif
+      vec3 N=normalize(vN); if(!gl_FrontFacing)N=-N; vec3 ray=vW-cameraPosition; vec3 V=-normalize(ray); vec3 b=uCol*vC; float a=uAlpha;
       #ifdef MAP
         vec4 t=texture2D(uMap,vUv); b*=t.rgb; a*=t.a; if(a<.02)discard;
       #endif
@@ -252,7 +274,11 @@ export function ink(o = {}) {
         w.xz+=uWind*k*(.75+.5*sin(uTime*2.1+ph))+vec2(sin(uTime*1.7+ph),cos(uTime*1.3+ph))*k*.8;
       #endif
       float dist=length(cameraPosition-w.xyz); w.xyz+=n*min(uMax,dist*uPx*uW); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: /* glsl */ `${GLSL} uniform vec3 uInk;uniform float uFar;varying vec3 vW; void main(){ gl_FragColor=vec4(wx(uInk,(vW-cameraPosition)*uFar),1.); }`,
+    fragmentShader: /* glsl */ `${GLSL} ${CUT_GLSL} uniform vec3 uInk;uniform float uFar;varying vec3 vW; void main(){
+      #ifdef SWAY
+        if(cutBlocker(vW))discard;
+      #endif
+      gl_FragColor=vec4(wx(uInk,(vW-cameraPosition)*uFar),1.); }`,
   });
 }
 

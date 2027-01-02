@@ -3,10 +3,10 @@
 import { clamp } from './util.js';
 import { playSfx, strike, cast, fanfare, Ambience } from './sfx.js';
 import { Voice } from './voice.js';
-import { extraClips } from './voice-bank.js';
+import { WHO, extraClips } from './voice-bank.js';
 const N = (m) => 440 * Math.pow(2, (m - 69) / 12);
 // Every recorded clip, in loading order: strikes first, then the original voices, then the extra reaction lines.
-const CORE = {
+const SFX_CLIPS = {
   'sfx-driver': './audio/sfx-driver.mp3',
   'sfx-iron': './audio/sfx-iron.mp3',
   'sfx-putt': './audio/sfx-putt.mp3',
@@ -14,6 +14,8 @@ const CORE = {
   'sfx-splash': './audio/sfx-splash.mp3',
   'sfx-bunker': './audio/sfx-bunker.mp3',
   'sfx-power': './audio/sfx-power.mp3',
+};
+const CORE_VOICES = {
   'hana-birdie': './audio/hana-birdie.mp3',
   'hana-eagle': './audio/hana-eagle.mp3',
   'hana-hio': './audio/hana-hio.mp3',
@@ -25,8 +27,13 @@ const CORE = {
   'ren-birdie': './audio/ren-birdie.mp3',
   'ren-hazard': './audio/ren-hazard.mp3',
 };
+const CORE = { ...SFX_CLIPS, ...CORE_VOICES };
 const EXTRA = extraClips();
 export const CLIPS = { ...CORE, ...EXTRA };
+export const voiceClipsFor = (who) => ({
+  core: Object.keys(CORE_VOICES).filter((k) => k.startsWith(who + '-')),
+  extra: Object.keys(EXTRA).filter((k) => k.startsWith(who + '-')),
+});
 const LEVEL = { master: 0.8, music: 0.32, sfx: 1, voice: 1.15 }; // bus gains when switched on
 const saved = (k) => { try { return localStorage.getItem(k); } catch { return null; } }, save = (k, on) => { try { localStorage.setItem(k, on ? '1' : '0'); } catch { /* storage blocked */ } };
 // One tune per hole: tempo, scale, bass roots, lead voice.
@@ -58,6 +65,14 @@ class Audio {
   constructor() {
     this.muted = saved('fs-mute') === '1'; this.music = saved('fs-music') !== '0'; this.sfx = saved('fs-sfx') !== '0'; this.voice = saved('fs-voice') !== '0';
     this.theme = 'title'; this.step = 0; this.bufs = {}; this.jobs = {}; this.dips = {};
+    this.wanted = new Set(['hana', 'ren']); this.voiceQueued = new Set(); this.ready = Promise.resolve();
+  }
+  // Set which speakers to preload before unlock() runs (chosen golfer + Ren).
+  wantVoices(...list) {
+    const valid = list.filter((w) => WHO.includes(w));
+    if (!valid.length) return;
+    if (!this.ctx) this.wanted = new Set(valid);
+    else this.loadVoices(...valid);
   }
   // Safe to call on any gesture, any number of times. It waits for one the browser counts, so it never trips an autoplay warning.
   unlock() {
@@ -76,10 +91,33 @@ class Audio {
     this.windBed = bed(420, 1.6, 'bandpass'); this.rainBed = bed(2600, 0.4, 'highpass'); this.next = c.currentTime + 0.1; if (c.state !== 'running') c.resume().catch(() => {});
     this.amb = new Ambience(this); this.vox = new Voice(this); this.ready = this.preload();
   }
-  // Core clips first, then extras a few at a time, so a phone is not asked for every new line at once.
+  async _batch(keys, n) {
+    let i = 0;
+    await Promise.all(Array.from({ length: Math.min(n, keys.length) }, async () => { while (i < keys.length) await this.load(keys[i++]); }));
+  }
+  // SFX + only the wanted speakers' voices (core first, then extras a few at a time).
   async preload() {
-    const run = async (keys, n) => { let i = 0; await Promise.all(Array.from({ length: Math.min(n, keys.length) }, async () => { while (i < keys.length) await this.load(keys[i++]); })); };
-    await run(Object.keys(CORE), 4); await run(Object.keys(EXTRA), 2);
+    const speakers = [...this.wanted];
+    for (const w of speakers) this.voiceQueued.add(w);
+    const coreVoices = speakers.flatMap((w) => voiceClipsFor(w).core);
+    const extraVoices = speakers.flatMap((w) => voiceClipsFor(w).extra);
+    await this._batch([...Object.keys(SFX_CLIPS), ...coreVoices], 4);
+    await this._batch(extraVoices, 2);
+  }
+  // Lazily load voices for additional speakers once unlocked (e.g. switching golfer or starting two-player).
+  loadVoices(...list) {
+    const fresh = [];
+    for (const w of list) {
+      if (!WHO.includes(w)) continue;
+      this.wanted.add(w);
+      if (this.ctx && !this.voiceQueued.has(w)) { this.voiceQueued.add(w); fresh.push(w); }
+    }
+    if (!fresh.length) return this.ready;
+    const core = fresh.flatMap((w) => voiceClipsFor(w).core);
+    const extra = fresh.flatMap((w) => voiceClipsFor(w).extra);
+    const job = (async () => { await this._batch(core, 4); await this._batch(extra, 2); })();
+    this.ready = Promise.all([this.ready, job]).then(() => {});
+    return job;
   }
 
   // ---- recorded clips ----
@@ -127,7 +165,7 @@ class Audio {
   cast(id) { if (this.ctx && this.sfx) cast(this, id); }
   fanfare(k) { if (this.ctx && this.sfx) fanfare(this, k); }
   newRound() { this.vox?.newRound(); } // lines kept to one a round may be said again
-  say(who, kind) { return !!this.vox && this.vox.say(who, kind); }
+  say(who, kind) { if (this.ctx && WHO.includes(who) && !this.voiceQueued.has(who)) this.loadVoices(who); return !!this.vox && this.vox.say(who, kind); }
 
   // Generative score: plucked pentatonic lead over a soft bass; scale + tempo per theme.
   tick() {

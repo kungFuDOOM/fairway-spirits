@@ -87,7 +87,7 @@ export class Duel {
   windOf(seed, i) { return windFor(makeRound(this.terms.len, this.terms.back).holes[i], seed, i); }
   sendHole(seed, i) { const h = { i, seed, ...this.windOf(seed, i) }; this.room.send('hole', h); return h; }
   begin(seed, h) {
-    const g = this.g, T = this.terms; audio.unlock(); audio.play('power'); this.inbox.idle(); this.seed = seed; this.wind = h || { i: 0, ...this.windOf(seed, 0) }; this.cleanUrl();
+    const g = this.g, T = this.terms; audio.wantVoices(T.hero, 'ren'); audio.unlock(); audio.loadVoices(T.hero, 'ren'); audio.play('power'); this.inbox.idle(); this.seed = seed; this.wind = h || { i: 0, ...this.windOf(seed, 0) }; this.cleanUrl();
     if (!g.pvp) { this.kept = { hero: g.hero, round: g.round, diff: g.diff, spirit: g.spirit }; for (const k in TAKEOVER) g[k] = TAKEOVER[k](this, g, g[k]); g.pvp = this; }
     g.hero = g.ui.hero = T.hero; g.round = makeRound(T.len, T.back); g.diff = T.diff; this.world = null; this.m = new Match({ local: !!T.local, role: T.role, pars: g.round.holes.map((x) => x.par) }); this.done = false; g.run('golfer', 0); this.hud();
   }
